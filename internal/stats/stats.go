@@ -1,6 +1,7 @@
 package stats
 
 import (
+	"slices"
 	"sort"
 	"time"
 
@@ -11,6 +12,7 @@ const (
 	dayLayout  = "2006-01-02"
 	paceWindow = 14
 	topGenres  = 5
+	topTitles  = 6
 )
 
 type Input struct {
@@ -33,7 +35,24 @@ type Genre struct {
 	Share   int    `json:"share"`
 }
 
+type Mix struct {
+	Series int `json:"series"`
+	Anime  int `json:"anime"`
+	Films  int `json:"films"`
+}
+
+type Title struct {
+	ID       int64  `json:"titleId"`
+	Name     string `json:"name"`
+	Poster   string `json:"poster"`
+	Minutes  int    `json:"minutes"`
+	Episodes int    `json:"episodes"`
+	Film     bool   `json:"film"`
+}
+
 type Summary struct {
+	Mix          Mix     `json:"mix"`
+	Top          []Title `json:"top"`
 	WeekMinutes  int     `json:"weekMinutes"`
 	WeekTarget   int     `json:"weekTarget"`
 	Today        int     `json:"today"`
@@ -66,6 +85,8 @@ func Build(in Input) Summary {
 	genres := map[string]int{}
 	var out Summary
 	var first time.Time
+	titles := map[int64]*Title{}
+	var order []int64
 	for _, w := range in.Watches {
 		minutes := max(w.Minutes, 0)
 		out.TotalMinutes += minutes
@@ -74,6 +95,22 @@ func Build(in Input) Summary {
 		} else {
 			out.Episodes++
 		}
+		switch {
+		case w.Film:
+			out.Mix.Films += minutes
+		case slices.Contains(w.Genres, "Anime"):
+			out.Mix.Anime += minutes
+		default:
+			out.Mix.Series += minutes
+		}
+		t, ok := titles[w.TitleID]
+		if !ok {
+			t = &Title{ID: w.TitleID, Name: w.TitleName, Poster: w.Poster, Film: w.Film}
+			titles[w.TitleID] = t
+			order = append(order, w.TitleID)
+		}
+		t.Minutes += minutes
+		t.Episodes++
 		for _, genre := range w.Genres {
 			if genre != "" {
 				genres[genre] += minutes
@@ -140,6 +177,7 @@ func Build(in Input) Summary {
 	}
 
 	out.Genres = rankGenres(genres, out.TotalMinutes)
+	out.Top = rankTitles(titles, order)
 
 	recent := 0
 	for i := 0; i < paceWindow; i++ {
@@ -190,6 +228,18 @@ func rankGenres(minutes map[string]int, total int) []Genre {
 		if total > 0 {
 			list[i].Share = min(100, (list[i].Minutes*100+total/2)/total)
 		}
+	}
+	return list
+}
+
+func rankTitles(titles map[int64]*Title, order []int64) []Title {
+	list := make([]Title, 0, len(order))
+	for _, id := range order {
+		list = append(list, *titles[id])
+	}
+	sort.SliceStable(list, func(i, j int) bool { return list[i].Minutes > list[j].Minutes })
+	if len(list) > topTitles {
+		list = list[:topTitles]
 	}
 	return list
 }

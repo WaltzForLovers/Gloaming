@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gloaming — Settings</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body data-page="settings">
+  <div class="bar" aria-hidden="true"></div>
+  <header class="top">
+    <div class="brand-row">
+      <a class="brand" href="queue.html">Gloaming</a>
+      <nav class="nav">
+        <a href="queue.html" data-page="queue">Queue</a>
+        <a href="search.html" data-page="search">Search</a>
+      </nav>
+    </div>
+    <div class="session">
+      <span class="who"></span>
+      <button class="text-btn" id="logout" type="button">Sign out</button>
+    </div>
+  </header>
+  <main class="page settings-page">
+    <p class="back"><a href="profile.html">Back to profile</a></p>
+    <h1 class="settings-title">Settings</h1>
+    <div class="alert"><div><p></p></div></div>
+
+    <div class="settings-layout">
+      <nav class="settings-nav" role="tablist" aria-label="Settings sections" aria-orientation="vertical">
+        <button class="settings-link" role="tab" type="button" data-tab="account">Account</button>
+        <button class="settings-link" role="tab" type="button" data-tab="password">Password</button>
+        <button class="settings-link" role="tab" type="button" data-tab="sessions">Sessions</button>
+        <button class="settings-link" role="tab" type="button" data-tab="data">Your data</button>
+      </nav>
+
+      <div class="settings-body">
+        <section class="tab-panel panel account-panel" role="tabpanel" data-panel="account">
+          <h2 class="panel-title">Account</h2>
+          <p class="panel-lead">How you appear in Gloaming and where letters go.</p>
+          <form class="field-row name-form">
+            <label>Name<input name="name" maxlength="40" autocomplete="nickname" spellcheck="false"></label>
+            <button class="text-btn" type="submit">Save</button>
+          </form>
+          <p class="field-hint">Shown in the header and on your profile. You still sign in as <b class="login-name"></b>.</p>
+          <form class="field-row account-mail">
+            <label>Email<input name="email" type="email" autocomplete="email" spellcheck="false" placeholder="you@example.com"></label>
+            <button class="text-btn" type="submit">Save</button>
+          </form>
+          <p class="field-hint">The Thursday letter and password resets go here. You can also sign in with it.</p>
+          <p class="notice account-mail-note" hidden></p>
+        </section>
+
+        <section class="tab-panel panel account-panel" role="tabpanel" data-panel="password" hidden>
+          <h2 class="panel-title">Password</h2>
+          <p class="panel-lead">At least 8 characters, with a letter and a digit. Other devices are signed out after a change.</p>
+          <form class="password-form">
+            <label>Current password<input name="current" type="password" autocomplete="current-password"></label>
+            <label>New password<input name="password" type="password" autocomplete="new-password"></label>
+            <label>Repeat new password<input name="repeat" type="password" autocomplete="new-password"></label>
+            <button class="primary" type="submit">Change password</button>
+            <p class="notice password-note" hidden></p>
+          </form>
+        </section>
+
+        <section class="tab-panel panel" role="tabpanel" data-panel="sessions" hidden>
+          <div class="panel-head">
+            <h2 class="panel-title">Sessions</h2>
+            <button class="text-btn sign-out-others" type="button" hidden>Sign out other sessions</button>
+          </div>
+          <p class="panel-lead">Devices where you are signed in to Gloaming.</p>
+          <ul class="sessions"></ul>
+        </section>
+
+        <section class="tab-panel panel data-panel" role="tabpanel" data-panel="data" hidden>
+          <h2 class="panel-title">Your data</h2>
+          <p class="panel-lead">Take everything with you, or remove it for good.</p>
+          <div class="data-row">
+            <div>
+              <p class="field-title">Export</p>
+              <p class="field-hint">Your queue and everything you have watched, as a JSON file.</p>
+            </div>
+            <a class="ghost export-link" href="/api/export" download>Download</a>
+          </div>
+          <div class="data-row">
+            <div>
+              <p class="field-title">Delete account</p>
+              <p class="field-hint">Removes your queue, history, and sessions. This cannot be undone.</p>
+            </div>
+            <button class="ghost danger delete-open" type="button">Delete…</button>
+          </div>
+          <form class="delete-form" hidden>
+            <label>Type your password to confirm<input name="password" type="password" autocomplete="current-password"></label>
+            <div class="delete-actions">
+              <button class="text-btn delete-cancel" type="button">Cancel</button>
+              <button class="danger-btn" type="submit">Delete forever</button>
+            </div>
+          </form>
+        </section>
+      </div>
+    </div>
+  </main>
+  <footer class="foot">© 2026 Gloaming</footer>
+  <script src="js/app.js"></script>
+</body>
+</html>

@@ -20,8 +20,8 @@ func TestBuildCountsDaysStreaksAndForecast(t *testing.T) {
 		{At: at(4, 20), Dated: true, Minutes: 45},
 		{At: at(3, 20), Dated: true, Minutes: 45},
 		{At: at(2, 20), Dated: true, Minutes: 45},
-		{At: at(10, 23), Dated: true, Bulk: true, Minutes: 600, Genres: []string{"Anime"}},
-		{Minutes: 120, Film: true, Genres: []string{"Drama"}},
+		{At: at(10, 23), Dated: true, Bulk: true, Minutes: 600, Genres: []string{"Anime"}, TitleID: 8, TitleName: "Frieren"},
+		{Minutes: 120, Film: true, Genres: []string{"Drama"}, TitleID: 9, TitleName: "Heat"},
 	}
 	got := Build(Input{Watches: watches, Seasons: 2, Daily: 40, QueueMinutes: 400, Now: now, Loc: loc})
 
@@ -48,6 +48,12 @@ func TestBuildCountsDaysStreaksAndForecast(t *testing.T) {
 	}
 	if got.Genres[0].Name != "Anime" || got.Genres[1].Name != "Drama" || got.Genres[1].Minutes != 230 {
 		t.Fatalf("genres %+v", got.Genres)
+	}
+	if got.Mix != (Mix{Series: 320, Anime: 600, Films: 120}) {
+		t.Fatalf("mix %+v", got.Mix)
+	}
+	if len(got.Top) != 3 || got.Top[0].Name != "Frieren" || got.Top[1].Minutes != 320 || got.Top[1].Episodes != 8 || !got.Top[2].Film {
+		t.Fatalf("top %+v", got.Top)
 	}
 	if got.Pace != 36 || got.Forecast != "2026-12-21" || got.Planned != "2026-12-19" || got.Since != "2026-12-02" {
 		t.Fatalf("pace %d forecast %s planned %s since %s", got.Pace, got.Forecast, got.Planned, got.Since)

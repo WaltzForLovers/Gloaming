@@ -439,7 +439,7 @@ func TestAccountEmail(t *testing.T) {
 	if status != http.StatusOK || !strings.Contains(body, `"email":""`) {
 		t.Fatalf("clear %d %s", status, body)
 	}
-	page, err := client.Get(srv.URL + "/profile.html")
+	page, err := client.Get(srv.URL + "/settings.html")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -449,7 +449,7 @@ func TestAccountEmail(t *testing.T) {
 		t.Fatal(err)
 	}
 	if page.StatusCode != http.StatusOK || !strings.Contains(string(pageBody), "account-mail") {
-		t.Fatalf("profile mail form: %d", page.StatusCode)
+		t.Fatalf("settings mail form: %d", page.StatusCode)
 	}
 }
 

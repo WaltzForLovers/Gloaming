@@ -611,7 +611,7 @@ function paintChrome(user) {
     location.href = "login.html";
   };
   const trigger = document.createElement("button");
-  trigger.className = "account-trigger" + (page === "profile" ? " is-current" : "");
+  trigger.className = "account-trigger" + (page === "profile" || page === "settings" ? " is-current" : "");
   trigger.setAttribute("aria-label", "Account");
   const badge = document.createElement("span");
   badge.className = "avatar avatar-sm";
@@ -629,7 +629,7 @@ function paintChrome(user) {
     trigger,
     items: [
       { label: "Profile", href: "profile.html" },
-      { label: "Queue", href: "queue.html" },
+      { label: "Settings", href: "settings.html" },
       { divider: true },
       { label: "Sign out", value: "out" },
     ],
@@ -759,12 +759,6 @@ function readPeriod() {
 
 function bindProfile(user) {
   const zone = (Intl.DateTimeFormat().resolvedOptions().timeZone) || "";
-  const nameForm = document.querySelector(".name-form");
-  const passwordForm = document.querySelector(".password-form");
-  const passwordNote = document.querySelector(".password-note");
-  const deleteForm = document.querySelector(".delete-form");
-  const deleteOpen = document.querySelector(".delete-open");
-  const othersButton = document.querySelector(".sign-out-others");
   let summary = null;
   let period = ["week", "month", "weeks"].includes(readPeriod()) ? readPeriod() : "week";
   let showAllDone = false;
@@ -798,9 +792,6 @@ function bindProfile(user) {
     document.querySelector(".avatar-lg").textContent = initialOf(shown);
     const since = profile.createdAt ? dayLong.format(new Date(profile.createdAt)) : "";
     document.querySelector(".profile-sub").textContent = "@" + profile.login + (since ? " · with Gloaming since " + since : "");
-    document.querySelector(".login-name").textContent = profile.login;
-    nameForm.name.placeholder = profile.login;
-    if (document.activeElement !== nameForm.name) nameForm.name.value = profile.name || "";
     paintAccount({ name: shown, username: profile.login });
   }
 
@@ -1059,6 +1050,7 @@ function bindProfile(user) {
     box.replaceChildren();
     const films = completedList.filter((item) => item.film).length;
     const seasons = completedList.length - films;
+    document.querySelector(".shelf-count").textContent = completedList.length ? String(completedList.length) : "";
     count.textContent = completedList.length ? [seasons ? seasons + " " + plural(seasons, "season", "seasons") : "", films ? films + " " + plural(films, "film", "films") : ""].filter(Boolean).join(" · ") : "";
     if (!completedList.length) {
       box.append(emptyNote("Finish a season or a film and it goes on this shelf."));
@@ -1066,7 +1058,7 @@ function bindProfile(user) {
     }
     const grid = document.createElement("div");
     grid.className = "done-grid";
-    const limit = 12;
+    const limit = 18;
     (showAllDone ? completedList : completedList.slice(0, limit)).forEach((item) => {
       const card = document.createElement("a");
       card.className = "done-card";
@@ -1093,6 +1085,142 @@ function bindProfile(user) {
       });
       box.append(toggle);
     }
+  }
+
+  function paintMix() {
+    const box = document.querySelector(".mix");
+    box.replaceChildren();
+    const parts = [
+      { key: "series", label: "Series", minutes: summary.mix.series },
+      { key: "anime", label: "Anime", minutes: summary.mix.anime },
+      { key: "films", label: "Films", minutes: summary.mix.films },
+    ];
+    const total = parts.reduce((sum, part) => sum + part.minutes, 0);
+    if (!total) {
+      box.append(emptyNote("Once you watch something, this shows how it splits between series, anime, and films."));
+      return;
+    }
+    const bar = document.createElement("div");
+    bar.className = "mix-bar";
+    const legend = document.createElement("div");
+    legend.className = "mix-legend";
+    parts.forEach((part) => {
+      const share = Math.round((part.minutes / total) * 100);
+      if (part.minutes) {
+        const seg = document.createElement("span");
+        seg.className = "mix-seg mix-" + part.key;
+        seg.style.flexGrow = String(part.minutes);
+        seg.title = part.label + " · " + share + "%";
+        bar.append(seg);
+      }
+      const item = document.createElement("div");
+      item.className = "mix-item" + (part.minutes ? "" : " is-empty");
+      const dot = document.createElement("span");
+      dot.className = "mix-dot mix-" + part.key;
+      const name = document.createElement("span");
+      name.className = "mix-name";
+      name.textContent = part.label;
+      const value = document.createElement("span");
+      value.className = "mix-value";
+      value.textContent = part.minutes ? share + "% · " + hoursLabel(part.minutes) : "—";
+      item.append(dot, name, value);
+      legend.append(item);
+    });
+    box.append(bar, legend);
+  }
+
+  function paintTop() {
+    const list = document.querySelector(".top-titles");
+    list.replaceChildren();
+    if (!summary.top.length) {
+      list.append(emptyNote("Your most watched titles show up here."));
+      return;
+    }
+    summary.top.forEach((item, index) => {
+      const row = document.createElement("li");
+      row.className = "top-row";
+      const rank = document.createElement("span");
+      rank.className = "top-rank";
+      rank.textContent = String(index + 1);
+      const link = document.createElement("a");
+      link.className = "top-link";
+      link.href = "title.html?id=" + item.titleId;
+      link.append(posterNode({ name: item.name, poster: item.poster }));
+      const copy = document.createElement("span");
+      copy.className = "top-copy";
+      const name = document.createElement("span");
+      name.className = "top-name";
+      name.textContent = item.name;
+      const meta = document.createElement("span");
+      meta.className = "top-meta";
+      meta.textContent = (item.film ? "Film" : item.episodes + " " + plural(item.episodes, "episode", "episodes")) + " · " + hoursLabel(item.minutes);
+      copy.append(name, meta);
+      link.append(copy);
+      row.append(rank, link);
+      list.append(row);
+    });
+  }
+
+  function paintHeatNote() {
+    const days = summary.year.filter((d) => d.minutes > 0).length;
+    const total = summary.year.reduce((sum, d) => sum + d.minutes, 0);
+    document.querySelector(".heat-note").textContent = days
+      ? days + " " + plural(days, "evening", "evenings") + " with something on · " + formatMinutes(total) + " in a year · longest streak " + summary.bestStreak + " " + plural(summary.bestStreak, "day", "days")
+      : "Each square is a day. Mark episodes as watched and the evenings light up.";
+  }
+
+  async function loadProfile() {
+    paintIdentity(await api("/api/profile"));
+  }
+
+  async function loadStats() {
+    summary = await api("/api/stats?tz=" + encodeURIComponent(zone));
+    paintTiles();
+    paintChart();
+    paintHeat();
+    paintHeatNote();
+    paintGenres();
+    paintForecast();
+    paintMix();
+    paintTop();
+  }
+
+  bindTabs(".tab", (name) => {
+    if (name === "activity") {
+      const scroller = document.querySelector(".heat-scroll");
+      requestAnimationFrame(() => { scroller.scrollLeft = scroller.scrollWidth; });
+    }
+  });
+
+  async function loadHistory() {
+    const data = await api("/api/history");
+    completedList = data.completed || [];
+    paintRecent(data.recent || []);
+    paintCompleted();
+  }
+
+  const fail = (err) => {
+    if (!gone(err)) showError(err.message);
+  };
+  loadProfile().catch(fail);
+  loadStats().catch(fail);
+  loadHistory().catch(fail);
+}
+
+function bindSettings(user) {
+  const nameForm = document.querySelector(".name-form");
+  const passwordForm = document.querySelector(".password-form");
+  const passwordNote = document.querySelector(".password-note");
+  const deleteForm = document.querySelector(".delete-form");
+  const deleteOpen = document.querySelector(".delete-open");
+  const othersButton = document.querySelector(".sign-out-others");
+
+  async function loadProfile() {
+    const profile = await api("/api/profile");
+    document.querySelector(".login-name").textContent = profile.login;
+    nameForm.name.placeholder = profile.login;
+    if (document.activeElement !== nameForm.name) nameForm.name.value = profile.name || "";
+    paintAccount({ name: profile.name || profile.login, username: profile.login });
   }
 
   function paintSessions(list) {
@@ -1141,26 +1269,6 @@ function bindProfile(user) {
     });
   }
 
-  async function loadProfile() {
-    paintIdentity(await api("/api/profile"));
-  }
-
-  async function loadStats() {
-    summary = await api("/api/stats?tz=" + encodeURIComponent(zone));
-    paintTiles();
-    paintChart();
-    paintHeat();
-    paintGenres();
-    paintForecast();
-  }
-
-  async function loadHistory() {
-    const data = await api("/api/history");
-    completedList = data.completed || [];
-    paintRecent(data.recent || []);
-    paintCompleted();
-  }
-
   async function loadSessions() {
     const data = await api("/api/sessions");
     paintSessions(data.sessions || []);
@@ -1199,6 +1307,10 @@ function bindProfile(user) {
     }
     if (weakPassword(password)) {
       showError("Password: at least one letter and one digit.");
+      return;
+    }
+    if (passwordForm.repeat && passwordForm.repeat.value !== password) {
+      showError("The new passwords do not match.");
       return;
     }
     const button = passwordForm.querySelector("button");
@@ -1256,13 +1368,67 @@ function bindProfile(user) {
     }
   });
 
+  bindTabs(".settings-link", (name) => {
+    clearError();
+    if (name === "sessions") loadSessions().catch(fail);
+  });
+
   const fail = (err) => {
     if (!gone(err)) showError(err.message);
   };
   loadProfile().catch(fail);
-  loadStats().catch(fail);
-  loadHistory().catch(fail);
   loadSessions().catch(fail);
+}
+
+function bindTabs(selector, onShow) {
+  const tabs = [...document.querySelectorAll(selector)];
+  if (!tabs.length) return;
+  const names = tabs.map((tab) => tab.dataset.tab);
+  const vertical = tabs[0].parentElement.getAttribute("aria-orientation") === "vertical";
+  tabs.forEach((tab) => {
+    tab.id = "tab-" + tab.dataset.tab;
+    const panel = document.querySelector('[data-panel="' + tab.dataset.tab + '"]');
+    if (panel) {
+      panel.id = "panel-" + tab.dataset.tab;
+      panel.setAttribute("aria-labelledby", tab.id);
+      tab.setAttribute("aria-controls", panel.id);
+    }
+  });
+  const show = (name, focus) => {
+    const current = names.includes(name) ? name : names[0];
+    tabs.forEach((tab) => {
+      const on = tab.dataset.tab === current;
+      tab.setAttribute("aria-selected", String(on));
+      tab.tabIndex = on ? 0 : -1;
+      tab.classList.toggle("is-active", on);
+      if (on && focus) tab.focus();
+    });
+    document.querySelectorAll("[data-panel]").forEach((panel) => {
+      panel.hidden = panel.dataset.panel !== current;
+    });
+    if (onShow) onShow(current);
+  };
+  const go = (name, focus) => {
+    if (location.hash.slice(1) !== name) history.pushState(null, "", "#" + name);
+    show(name, focus);
+  };
+  tabs.forEach((tab, index) => {
+    tab.addEventListener("click", () => go(tab.dataset.tab, false));
+    tab.addEventListener("keydown", (event) => {
+      const back = vertical ? "ArrowUp" : "ArrowLeft";
+      const next = vertical ? "ArrowDown" : "ArrowRight";
+      let target = -1;
+      if (event.key === next) target = (index + 1) % tabs.length;
+      else if (event.key === back) target = (index - 1 + tabs.length) % tabs.length;
+      else if (event.key === "Home") target = 0;
+      else if (event.key === "End") target = tabs.length - 1;
+      if (target < 0) return;
+      event.preventDefault();
+      go(tabs[target].dataset.tab, true);
+    });
+  });
+  window.addEventListener("popstate", () => show(location.hash.slice(1), false));
+  show(location.hash.slice(1), false);
 }
 
 function bindAccountMail(user) {
@@ -2482,8 +2648,9 @@ async function boot() {
   }
   paintChrome(user);
   if (page === "search") bindSearch();
-  if (page === "profile") {
-    bindProfile(user);
+  if (page === "profile") bindProfile(user);
+  if (page === "settings") {
+    bindSettings(user);
     bindAccountMail(user);
   }
   if (page === "queue") {
