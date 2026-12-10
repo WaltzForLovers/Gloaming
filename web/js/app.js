@@ -75,6 +75,7 @@ function mapItem(item) {
   card.totalEpisodes = item.seasonEpisodes || item.episodeCount;
   card.remainingEpisodes = item.remainingEpisodes;
   card.remainingMinutes = item.remainingMinutes || 0;
+  card.next = item.next || null;
   if (item.remainingEpisodes != null) card.episodes = item.remainingEpisodes;
   return card;
 }
@@ -891,10 +892,12 @@ function bindQueue() {
         : (kindOf(item) === "film" ? "film" : "");
       row.innerHTML = `
         <button class="grip" type="button" aria-label="Drag"><span></span></button>
-        <a class="q-open">
-          <div class="hit-name"></div>
-          <div class="hit-meta"></div>
-        </a>
+        <div class="q-main">
+          <a class="q-open">
+            <div class="hit-name"></div>
+            <div class="hit-meta"></div>
+          </a>
+        </div>
         <div class="q-side">
           <div class="q-time"></div>
           <div class="q-actions">
@@ -941,6 +944,20 @@ function bindQueue() {
         fill.style.width = Math.round(((item.totalEpisodes - item.episodes) / item.totalEpisodes) * 100) + "%";
         bar.append(fill);
         row.querySelector(".q-open").append(bar);
+      }
+      if (series && item.next) {
+        const next = document.createElement("div");
+        next.className = "q-next";
+        const label = document.createElement("span");
+        label.className = "q-next-name";
+        label.textContent = "Next · E" + item.next.number + (item.next.name ? " · " + item.next.name : "");
+        const done = document.createElement("button");
+        done.type = "button";
+        done.className = "q-next-done";
+        done.dataset.watch = item.next.id;
+        done.textContent = "Watched";
+        next.append(label, done);
+        row.querySelector(".q-main").append(next);
       }
       row.querySelector('[data-dir="up"]').disabled = index === 0;
       row.querySelector('[data-dir="down"]').disabled = index === items.length - 1;
@@ -1234,6 +1251,23 @@ function bindQueue() {
   });
 
   list.addEventListener("click", async (event) => {
+    const watch = event.target.closest("[data-watch]");
+    if (watch) {
+      if (busy) return;
+      busy = true;
+      setBusy(watch, true);
+      try {
+        await api("/api/episodes/" + watch.dataset.watch, { method: "POST", body: { watched: true } });
+        await reload();
+        if (plan.classList.contains("open")) fillPlan(false);
+      } catch (err) {
+        setBusy(watch, false);
+        if (!gone(err)) showError(err.message);
+      } finally {
+        busy = false;
+      }
+      return;
+    }
     const button = event.target.closest("[data-dir]");
     if (!button || button.disabled || busy) return;
     const row = button.closest(".q-item");
