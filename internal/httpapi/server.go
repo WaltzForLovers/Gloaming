@@ -734,7 +734,12 @@ func seasonsJSON(seasons []catalog.SeasonCard) []map[string]any {
 }
 
 func itemJSON(item queue.Item) map[string]any {
+	var next any
+	if item.Next.ID != 0 {
+		next = map[string]any{"id": item.Next.ID, "number": item.Next.Number, "name": item.Next.Name}
+	}
 	return map[string]any{
+		"next":              next,
 		"id":                item.ID,
 		"position":          item.Position,
 		"titleId":           item.TitleID,

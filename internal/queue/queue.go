@@ -26,6 +26,7 @@ type Item struct {
 	AverageMinutes    int
 	Poster            string
 	SeasonPoster      string
+	Next              storage.NextEpisode
 }
 
 type Service struct {
@@ -190,5 +191,6 @@ func itemFrom(row storage.QueueRow) Item {
 		AverageMinutes:    row.Title.AverageMinutes,
 		Poster:            row.Title.Poster,
 		SeasonPoster:      row.SeasonPoster,
+		Next:              row.Next,
 	}
 }

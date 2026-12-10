@@ -90,6 +90,13 @@ type QueueRow struct {
 	SeasonCount   int
 	TotalEpisodes int
 	Remaining     []int
+	Next          NextEpisode
+}
+
+type NextEpisode struct {
+	ID     int64
+	Number int
+	Name   string
 }
 
 type DB struct {
@@ -1047,7 +1054,7 @@ WHERE q.user_id = $1 AND q.id = $2`, userID, itemID).Scan(
 		return QueueRow{}, err
 	}
 	episodes, err := db.sql.QueryContext(ctx, `
-SELECT e.runtime_minutes,
+SELECT e.id, e.number, e.name, e.runtime_minutes,
        EXISTS(SELECT 1 FROM watched w WHERE w.episode_id = e.id AND w.user_id = $2)
 FROM episodes e
 WHERE e.season_id = $1
@@ -1057,14 +1064,18 @@ ORDER BY e.number`, row.SeasonID, userID)
 	}
 	defer episodes.Close()
 	for episodes.Next() {
+		var next NextEpisode
 		var runtime int
 		var watched bool
-		if err := episodes.Scan(&runtime, &watched); err != nil {
+		if err := episodes.Scan(&next.ID, &next.Number, &next.Name, &runtime, &watched); err != nil {
 			return QueueRow{}, err
 		}
 		row.TotalEpisodes++
 		if watched {
 			continue
+		}
+		if row.Next.ID == 0 {
+			row.Next = next
 		}
 		if runtime <= 0 {
 			runtime = row.Title.AverageMinutes
