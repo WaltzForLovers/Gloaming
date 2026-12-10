@@ -1,0 +1,199 @@
+package stats
+
+import (
+	"sort"
+	"time"
+
+	"github.com/WaltzForLovers/Gloaming/internal/storage"
+)
+
+const (
+	dayLayout  = "2006-01-02"
+	paceWindow = 14
+	topGenres  = 5
+)
+
+type Input struct {
+	Watches      []storage.Watch
+	Seasons      int
+	Daily        int
+	QueueMinutes int
+	Now          time.Time
+	Loc          *time.Location
+}
+
+type Day struct {
+	Date    string `json:"date"`
+	Minutes int    `json:"minutes"`
+}
+
+type Genre struct {
+	Name    string `json:"name"`
+	Minutes int    `json:"minutes"`
+	Share   int    `json:"share"`
+}
+
+type Summary struct {
+	WeekMinutes  int     `json:"weekMinutes"`
+	WeekTarget   int     `json:"weekTarget"`
+	Today        int     `json:"today"`
+	Streak       int     `json:"streak"`
+	BestStreak   int     `json:"bestStreak"`
+	TotalMinutes int     `json:"totalMinutes"`
+	CaughtUp     int     `json:"caughtUp"`
+	Episodes     int     `json:"episodes"`
+	Films        int     `json:"films"`
+	Seasons      int     `json:"seasons"`
+	Days         []Day   `json:"days"`
+	Weeks        []Day   `json:"weeks"`
+	Year         []Day   `json:"year"`
+	Genres       []Genre `json:"genres"`
+	Pace         int     `json:"pace"`
+	Daily        int     `json:"daily"`
+	QueueMinutes int     `json:"queueMinutes"`
+	Forecast     string  `json:"forecast"`
+	Planned      string  `json:"planned"`
+	Since        string  `json:"since"`
+}
+
+func Build(in Input) Summary {
+	loc := in.Loc
+	if loc == nil {
+		loc = time.UTC
+	}
+	today := dayOf(in.Now.In(loc))
+	daily := map[string]int{}
+	genres := map[string]int{}
+	var out Summary
+	var first time.Time
+	for _, w := range in.Watches {
+		minutes := max(w.Minutes, 0)
+		out.TotalMinutes += minutes
+		if w.Film {
+			out.Films++
+		} else {
+			out.Episodes++
+		}
+		for _, genre := range w.Genres {
+			if genre != "" {
+				genres[genre] += minutes
+			}
+		}
+		if !w.Dated {
+			continue
+		}
+		if w.Bulk {
+			out.CaughtUp += minutes
+			continue
+		}
+		day := dayOf(w.At.In(loc))
+		daily[day.Format(dayLayout)] += minutes
+		if first.IsZero() || day.Before(first) {
+			first = day
+		}
+	}
+	out.Seasons = in.Seasons
+	out.Daily = max(in.Daily, 0)
+	out.QueueMinutes = max(in.QueueMinutes, 0)
+	out.Today = daily[today.Format(dayLayout)]
+
+	weekStart := today.AddDate(0, 0, -((int(today.Weekday()) + 6) % 7))
+	for d := weekStart; !d.After(today); d = d.AddDate(0, 0, 1) {
+		out.WeekMinutes += daily[d.Format(dayLayout)]
+	}
+	out.WeekTarget = max(in.Daily, 0) * 7
+
+	for i := 29; i >= 0; i-- {
+		d := today.AddDate(0, 0, -i)
+		out.Days = append(out.Days, Day{Date: d.Format(dayLayout), Minutes: daily[d.Format(dayLayout)]})
+	}
+	for i := 11; i >= 0; i-- {
+		start := weekStart.AddDate(0, 0, -7*i)
+		sum := 0
+		for d := start; d.Before(start.AddDate(0, 0, 7)) && !d.After(today); d = d.AddDate(0, 0, 1) {
+			sum += daily[d.Format(dayLayout)]
+		}
+		out.Weeks = append(out.Weeks, Day{Date: start.Format(dayLayout), Minutes: sum})
+	}
+	for d := weekStart.AddDate(0, 0, -7*52); !d.After(today); d = d.AddDate(0, 0, 1) {
+		out.Year = append(out.Year, Day{Date: d.Format(dayLayout), Minutes: daily[d.Format(dayLayout)]})
+	}
+
+	start := today
+	if daily[today.Format(dayLayout)] == 0 {
+		start = today.AddDate(0, 0, -1)
+	}
+	for d := start; daily[d.Format(dayLayout)] > 0; d = d.AddDate(0, 0, -1) {
+		out.Streak++
+	}
+	if !first.IsZero() {
+		run := 0
+		for d := first; !d.After(today); d = d.AddDate(0, 0, 1) {
+			if daily[d.Format(dayLayout)] > 0 {
+				run++
+				out.BestStreak = max(out.BestStreak, run)
+			} else {
+				run = 0
+			}
+		}
+		out.Since = first.Format(dayLayout)
+	}
+
+	out.Genres = rankGenres(genres, out.TotalMinutes)
+
+	recent := 0
+	for i := 0; i < paceWindow; i++ {
+		recent += daily[today.AddDate(0, 0, -i).Format(dayLayout)]
+	}
+	window := paceWindow
+	if !first.IsZero() {
+		if span := int(today.Sub(first).Hours()/24) + 1; span < window {
+			window = span
+		}
+	}
+	if recent > 0 {
+		out.Pace = (recent + window - 1) / window
+	}
+	if in.QueueMinutes > 0 {
+		if out.Pace > 0 {
+			out.Forecast = finish(today, in.QueueMinutes, out.Pace)
+		}
+		if in.Daily > 0 {
+			out.Planned = finish(today, in.QueueMinutes, in.Daily)
+		}
+	}
+	return out
+}
+
+func finish(today time.Time, remaining, perDay int) string {
+	offset := (remaining+perDay-1)/perDay - 1
+	return today.AddDate(0, 0, max(offset, 0)).Format(dayLayout)
+}
+
+func rankGenres(minutes map[string]int, total int) []Genre {
+	list := make([]Genre, 0, len(minutes))
+	for name, m := range minutes {
+		if m > 0 {
+			list = append(list, Genre{Name: name, Minutes: m})
+		}
+	}
+	sort.Slice(list, func(i, j int) bool {
+		if list[i].Minutes != list[j].Minutes {
+			return list[i].Minutes > list[j].Minutes
+		}
+		return list[i].Name < list[j].Name
+	})
+	if len(list) > topGenres {
+		list = list[:topGenres]
+	}
+	for i := range list {
+		if total > 0 {
+			list[i].Share = min(100, (list[i].Minutes*100+total/2)/total)
+		}
+	}
+	return list
+}
+
+func dayOf(t time.Time) time.Time {
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
+}

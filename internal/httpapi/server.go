@@ -55,6 +55,16 @@ func New(authSvc *auth.Service, catalogSvc *catalog.Service, queueSvc *queue.Ser
 	mux.HandleFunc("POST /api/password/reset", s.resetPassword)
 	mux.HandleFunc("GET /api/me", s.me)
 	mux.HandleFunc("PATCH /api/me", s.setEmail)
+	mux.HandleFunc("DELETE /api/me", s.deleteAccount)
+	mux.HandleFunc("GET /api/profile", s.profile)
+	mux.HandleFunc("PATCH /api/profile/name", s.setName)
+	mux.HandleFunc("POST /api/password/change", s.changePassword)
+	mux.HandleFunc("GET /api/stats", s.userStats)
+	mux.HandleFunc("GET /api/history", s.history)
+	mux.HandleFunc("GET /api/sessions", s.sessions)
+	mux.HandleFunc("DELETE /api/sessions", s.signOutOthers)
+	mux.HandleFunc("DELETE /api/sessions/{key}", s.signOutSession)
+	mux.HandleFunc("GET /api/export", s.export)
 	mux.HandleFunc("GET /api/titles", s.searchTitles)
 	mux.HandleFunc("POST /api/titles", s.createTitle)
 	mux.HandleFunc("GET /api/titles/{id}", s.getTitle)
@@ -145,6 +155,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
+	s.auth.NoteDevice(r.Context(), token, deviceOf(r.UserAgent()))
 	http.SetCookie(w, sessionCookieOf(r, token, sessionMaxAge))
 	writeJSON(w, http.StatusOK, map[string]any{"id": user.ID, "username": user.Username})
 }
@@ -155,12 +166,16 @@ func (s *server) me(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
-	email, err := s.auth.Email(r.Context(), user.ID)
+	account, err := s.auth.Account(r.Context(), user.ID)
 	if err != nil {
 		s.writeErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"id": user.ID, "username": user.Username, "email": email})
+	name := account.DisplayName
+	if name == "" {
+		name = user.Username
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": user.ID, "username": user.Username, "name": name, "email": account.Email})
 }
 
 func (s *server) setEmail(w http.ResponseWriter, r *http.Request) {
@@ -687,6 +702,7 @@ func cardFields(card catalog.Card) map[string]any {
 		"summary":        card.Summary,
 		"genres":         genreList(card.Genres),
 		"assembling":     card.Assembling,
+		"rating":         card.Rating,
 	}
 }
 

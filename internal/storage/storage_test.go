@@ -326,6 +326,105 @@ func TestManualTitleStaysWithItsOwner(t *testing.T) {
 	}
 }
 
+func TestWatchLogFinishedAndAccount(t *testing.T) {
+	db := open(t)
+	ctx := context.Background()
+	user, err := db.CreateUser(ctx, "ann", "hash", "ann@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	title, err := db.UpsertTitle(ctx, Title{ExternalID: 7, Name: "Show", Year: 2010, EpisodeCount: 3, AverageMinutes: 30, Genres: []string{"Drama"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.ReplaceEpisodes(ctx, title.ID, []EpisodeSeed{
+		{SeasonNumber: 1, Number: 1, Name: "One", Runtime: 40},
+		{SeasonNumber: 1, Number: 2, Name: "Two"},
+		{SeasonNumber: 2, Number: 1, Name: "Three", Runtime: 60},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	seasons, _ := db.TitleSeasons(ctx, title.ID, user.ID)
+	first, second, third := seasons[0].Episodes[0].ID, seasons[0].Episodes[1].ID, seasons[1].Episodes[0].ID
+
+	if err := db.SetWatched(ctx, user.ID, third, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetWatchedMany(ctx, user.ID, []int64{first, second}, true); err != nil {
+		t.Fatal(err)
+	}
+	log, err := db.Watches(ctx, user.ID)
+	if err != nil || len(log) != 3 {
+		t.Fatalf("%+v %v", log, err)
+	}
+	byID := map[int64]Watch{}
+	for _, w := range log {
+		byID[w.EpisodeID] = w
+	}
+	if w := byID[third]; !w.Dated || w.Bulk || w.Minutes != 60 || w.SeasonNumber != 2 || w.SeasonCount != 2 || w.Genres[0] != "Drama" {
+		t.Fatalf("single mark %+v", w)
+	}
+	if w := byID[second]; !w.Bulk || w.Minutes != 30 {
+		t.Fatalf("bulk mark %+v", w)
+	}
+
+	finished, err := db.FinishedSeasons(ctx, user.ID)
+	if err != nil || len(finished) != 2 || finished[0].Minutes == 0 {
+		t.Fatalf("%+v %v", finished, err)
+	}
+	if err := db.SetWatched(ctx, user.ID, first, false); err != nil {
+		t.Fatal(err)
+	}
+	if finished, _ := db.FinishedSeasons(ctx, user.ID); len(finished) != 1 || finished[0].SeasonNumber != 2 {
+		t.Fatalf("after unmark %+v", finished)
+	}
+
+	if err := db.SetDisplayName(ctx, user.ID, "Ann Lee"); err != nil {
+		t.Fatal(err)
+	}
+	account, err := db.Account(ctx, user.ID)
+	if err != nil || account.Username != "ann" || account.DisplayName != "Ann Lee" || account.Email != "ann@example.com" || account.Created.IsZero() {
+		t.Fatalf("%+v %v", account, err)
+	}
+
+	later := time.Now().Add(time.Hour)
+	for _, token := range []string{"a", "b", "c"} {
+		if err := db.CreateSession(ctx, user.ID, token, later); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.SetSessionDevice(ctx, "a", "Safari on macOS"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.DeleteOtherSessions(ctx, user.ID, "a"); err != nil {
+		t.Fatal(err)
+	}
+	sessions, err := db.Sessions(ctx, user.ID, time.Now())
+	if err != nil || len(sessions) != 1 || sessions[0].Device != "Safari on macOS" {
+		t.Fatalf("%+v %v", sessions, err)
+	}
+
+	owned, err := db.UpsertTitle(ctx, Title{ExternalID: 99, Source: "manual", Name: "Mine", Year: 2020, EpisodeCount: 1, AverageMinutes: 90, OwnerID: user.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.ReplaceEpisodes(ctx, owned.ID, []EpisodeSeed{{SeasonNumber: 1, Number: 1, Name: "Mine", Runtime: 90}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.DeleteUser(ctx, user.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Account(ctx, user.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("account after delete: %v", err)
+	}
+	if _, err := db.TitleByID(ctx, owned.ID); err == nil {
+		t.Fatal("owned title survived")
+	}
+	if _, err := db.TitleByID(ctx, title.ID); err != nil {
+		t.Fatalf("shared title removed: %v", err)
+	}
+}
+
 func open(t *testing.T) *DB {
 	t.Helper()
 	return OpenTest(t)

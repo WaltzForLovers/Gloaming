@@ -313,7 +313,13 @@ CREATE TABLE IF NOT EXISTS queue_items (
     season_id BIGINT NOT NULL REFERENCES seasons(id),
     position INTEGER NOT NULL,
     UNIQUE (user_id, season_id)
-);`)
+);
+ALTER TABLE watched ADD COLUMN IF NOT EXISTS watched_at TIMESTAMPTZ;
+ALTER TABLE watched ADD COLUMN IF NOT EXISTS bulk BOOLEAN NOT NULL DEFAULT FALSE;
+CREATE INDEX IF NOT EXISTS watched_user_at ON watched (user_id, watched_at);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT now();
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS device TEXT NOT NULL DEFAULT '';`)
 	return err
 }
 
@@ -342,9 +348,200 @@ func (db *DB) UserByUsername(ctx context.Context, username string) (User, error)
 
 func (db *DB) CreateSession(ctx context.Context, userID int64, token string, expires time.Time) error {
 	_, err := db.sql.ExecContext(ctx, `
-INSERT INTO sessions (token, user_id, expires_at) VALUES ($1, $2, $3)`,
-		token, userID, expires.UTC())
+INSERT INTO sessions (token, user_id, expires_at, created_at) VALUES ($1, $2, $3, $4)`,
+		token, userID, expires.UTC(), time.Now().UTC())
 	return err
+}
+
+func (db *DB) SetSessionDevice(ctx context.Context, token, device string) error {
+	_, err := db.sql.ExecContext(ctx, `UPDATE sessions SET device = $2 WHERE token = $1`, token, device)
+	return err
+}
+
+type Session struct {
+	Token   string
+	Device  string
+	Created time.Time
+	Expires time.Time
+}
+
+func (db *DB) Sessions(ctx context.Context, userID int64, now time.Time) ([]Session, error) {
+	rows, err := db.sql.QueryContext(ctx, `
+SELECT token, device, created_at, expires_at FROM sessions
+WHERE user_id = $1 AND expires_at > $2
+ORDER BY created_at DESC`, userID, now.UTC())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Session
+	for rows.Next() {
+		var s Session
+		if err := rows.Scan(&s.Token, &s.Device, &s.Created, &s.Expires); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+func (db *DB) DeleteOtherSessions(ctx context.Context, userID int64, keep string) error {
+	_, err := db.sql.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = $1 AND token <> $2`, userID, keep)
+	return err
+}
+
+type Account struct {
+	Username    string
+	DisplayName string
+	Email       string
+	Created     time.Time
+	Daily       int
+}
+
+func (db *DB) Account(ctx context.Context, userID int64) (Account, error) {
+	var a Account
+	err := db.sql.QueryRowContext(ctx, `
+SELECT username, display_name, email, created_at, daily_minutes FROM users WHERE id = $1`, userID).
+		Scan(&a.Username, &a.DisplayName, &a.Email, &a.Created, &a.Daily)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Account{}, ErrNotFound
+	}
+	return a, err
+}
+
+func (db *DB) SetDisplayName(ctx context.Context, userID int64, name string) error {
+	res, err := db.sql.ExecContext(ctx, `UPDATE users SET display_name = $2 WHERE id = $1`, userID, name)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (db *DB) PasswordHash(ctx context.Context, userID int64) (string, error) {
+	var hash string
+	err := db.sql.QueryRowContext(ctx, `SELECT password_hash FROM users WHERE id = $1`, userID).Scan(&hash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return hash, err
+}
+
+type Watch struct {
+	EpisodeID     int64
+	EpisodeNumber int
+	EpisodeName   string
+	At            time.Time
+	Dated         bool
+	Bulk          bool
+	Minutes       int
+	TitleID       int64
+	TitleName     string
+	Poster        string
+	SeasonNumber  int
+	SeasonCount   int
+	Film          bool
+	Genres        []string
+}
+
+func (db *DB) Watches(ctx context.Context, userID int64) ([]Watch, error) {
+	rows, err := db.sql.QueryContext(ctx, `
+SELECT e.id, e.number, e.name, w.watched_at, w.bulk,
+       CASE WHEN e.runtime_minutes > 0 THEN e.runtime_minutes ELSE t.average_minutes END,
+       t.id, t.name, COALESCE(NULLIF(s.poster, ''), t.poster), s.number,
+       (SELECT COUNT(*) FROM seasons x WHERE x.title_id = t.id), t.episode_count = 1, t.genres
+FROM watched w
+JOIN episodes e ON e.id = w.episode_id
+JOIN seasons s ON s.id = e.season_id
+JOIN titles t ON t.id = s.title_id
+WHERE w.user_id = $1
+ORDER BY w.watched_at DESC NULLS LAST, e.id DESC`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Watch
+	for rows.Next() {
+		var w Watch
+		var at sql.NullTime
+		var genres string
+		if err := rows.Scan(&w.EpisodeID, &w.EpisodeNumber, &w.EpisodeName, &at, &w.Bulk, &w.Minutes,
+			&w.TitleID, &w.TitleName, &w.Poster, &w.SeasonNumber, &w.SeasonCount, &w.Film, &genres); err != nil {
+			return nil, err
+		}
+		if at.Valid {
+			w.At, w.Dated = at.Time, true
+		}
+		w.Genres = splitGenres(genres)
+		out = append(out, w)
+	}
+	return out, rows.Err()
+}
+
+type Finished struct {
+	TitleID      int64
+	TitleName    string
+	SeasonNumber int
+	SeasonCount  int
+	Poster       string
+	Film         bool
+	Episodes     int
+	Minutes      int
+	At           time.Time
+}
+
+func (db *DB) FinishedSeasons(ctx context.Context, userID int64) ([]Finished, error) {
+	rows, err := db.sql.QueryContext(ctx, `
+SELECT t.id, t.name, s.number, (SELECT COUNT(*) FROM seasons x WHERE x.title_id = t.id),
+       COALESCE(NULLIF(s.poster, ''), t.poster), t.episode_count = 1, COUNT(e.id),
+       SUM(CASE WHEN e.runtime_minutes > 0 THEN e.runtime_minutes ELSE t.average_minutes END),
+       COALESCE(MAX(w.watched_at), 'epoch'::timestamptz)
+FROM seasons s
+JOIN titles t ON t.id = s.title_id
+JOIN episodes e ON e.season_id = s.id
+LEFT JOIN watched w ON w.episode_id = e.id AND w.user_id = $1
+GROUP BY t.id, t.name, s.id, s.number, s.poster, t.poster, t.episode_count
+HAVING COUNT(e.id) > 0 AND COUNT(e.id) = COUNT(w.episode_id)
+ORDER BY MAX(w.watched_at) DESC NULLS LAST, t.name, s.number`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Finished
+	for rows.Next() {
+		var f Finished
+		if err := rows.Scan(&f.TitleID, &f.TitleName, &f.SeasonNumber, &f.SeasonCount, &f.Poster, &f.Film, &f.Episodes, &f.Minutes, &f.At); err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+func (db *DB) DeleteUser(ctx context.Context, userID int64) error {
+	tx, err := db.sql.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, stmt := range []string{
+		`DELETE FROM queue_items WHERE user_id = $1`,
+		`DELETE FROM watched WHERE user_id = $1`,
+		`DELETE FROM sessions WHERE user_id = $1`,
+		`DELETE FROM queue_items WHERE season_id IN (SELECT s.id FROM seasons s JOIN titles t ON t.id = s.title_id WHERE t.owner_id = $1)`,
+		`DELETE FROM seasons WHERE title_id IN (SELECT id FROM titles WHERE owner_id = $1)`,
+		`DELETE FROM titles WHERE owner_id = $1`,
+		`DELETE FROM users WHERE id = $1`,
+	} {
+		if _, err := tx.ExecContext(ctx, stmt, userID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func (db *DB) DeleteSession(ctx context.Context, token string) error {
@@ -759,8 +956,8 @@ func (db *DB) SetWatched(ctx context.Context, userID, episodeID int64, on bool) 
 	}
 	if on {
 		_, err = db.sql.ExecContext(ctx, `
-INSERT INTO watched (user_id, episode_id) VALUES ($1, $2)
-ON CONFLICT DO NOTHING`, userID, episodeID)
+INSERT INTO watched (user_id, episode_id, watched_at, bulk) VALUES ($1, $2, $3, FALSE)
+ON CONFLICT DO NOTHING`, userID, episodeID, time.Now().UTC())
 		return err
 	}
 	_, err = db.sql.ExecContext(ctx, `DELETE FROM watched WHERE user_id = $1 AND episode_id = $2`, userID, episodeID)
@@ -790,8 +987,8 @@ func (db *DB) SetWatchedMany(ctx context.Context, userID int64, episodeIDs []int
 	}
 	if on {
 		_, err = tx.ExecContext(ctx, `
-INSERT INTO watched (user_id, episode_id) SELECT $1, unnest($2::bigint[])
-ON CONFLICT DO NOTHING`, userID, unique)
+INSERT INTO watched (user_id, episode_id, watched_at, bulk) SELECT $1, unnest($2::bigint[]), $3, $4
+ON CONFLICT DO NOTHING`, userID, unique, time.Now().UTC(), len(unique) > 1)
 	} else {
 		_, err = tx.ExecContext(ctx, `DELETE FROM watched WHERE user_id = $1 AND episode_id = ANY($2::bigint[])`, userID, unique)
 	}

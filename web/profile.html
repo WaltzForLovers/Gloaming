@@ -21,23 +21,138 @@
       <button class="text-btn" id="logout" type="button">Sign out</button>
     </div>
   </header>
-  <main class="page">
+  <main class="page profile-page">
     <section class="profile-hero">
-      <span class="avatar" aria-hidden="true"></span>
-      <div>
+      <span class="avatar avatar-lg" aria-hidden="true"></span>
+      <div class="profile-id">
         <p class="eyebrow">Profile</p>
         <h1 class="profile-name"></h1>
+        <p class="profile-sub"></p>
       </div>
     </section>
     <div class="alert"><div><p></p></div></div>
-    <section class="profile-card">
-      <h2 class="section-title">Letters</h2>
-      <p class="profile-note">The Thursday letter with your week and password resets go to this address.</p>
-      <form class="account-mail">
+
+    <section class="stat-tiles" aria-label="Summary">
+      <div class="stat-tile tile-week">
+        <span class="tile-label">This week</span>
+        <span class="tile-big"></span>
+        <span class="tile-small"></span>
+        <span class="tile-meter" aria-hidden="true"><span></span></span>
+      </div>
+      <div class="stat-tile tile-streak">
+        <span class="tile-label">Streak</span>
+        <span class="tile-big"></span>
+        <span class="tile-small"></span>
+      </div>
+      <div class="stat-tile tile-total">
+        <span class="tile-label">Watched</span>
+        <span class="tile-big"></span>
+        <span class="tile-small"></span>
+      </div>
+      <div class="stat-tile tile-done">
+        <span class="tile-label">Finished</span>
+        <span class="tile-big"></span>
+        <span class="tile-small"></span>
+      </div>
+    </section>
+
+    <section class="panel chart-panel">
+      <div class="panel-head">
+        <h2 class="section-title">Watching time</h2>
+        <div class="chart-period"></div>
+      </div>
+      <div class="chart" role="img"></div>
+      <p class="panel-note chart-note"></p>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2 class="section-title">The last year</h2>
+        <span class="heat-legend" aria-hidden="true">Less <i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> More</span>
+      </div>
+      <div class="heat-scroll"><div class="heatmap" role="img"></div></div>
+    </section>
+
+    <div class="panel-pair">
+      <section class="panel">
+        <h2 class="section-title">Favorite genres</h2>
+        <div class="genre-bars"></div>
+      </section>
+      <section class="panel">
+        <h2 class="section-title">Forecast</h2>
+        <div class="forecast"></div>
+      </section>
+    </div>
+
+    <section class="panel">
+      <h2 class="section-title">Recently watched</h2>
+      <ol class="recent"></ol>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2 class="section-title">Completed</h2>
+        <span class="panel-count completed-count"></span>
+      </div>
+      <div class="completed"></div>
+    </section>
+
+    <section class="panel account-panel">
+      <h2 class="section-title">Account</h2>
+      <form class="field-row name-form">
+        <label>Name<input name="name" maxlength="40" autocomplete="nickname" spellcheck="false"></label>
+        <button class="text-btn" type="submit">Save</button>
+      </form>
+      <p class="field-hint">Shown in the header and in letters. You still sign in as <b class="login-name"></b>.</p>
+      <form class="field-row account-mail">
         <label>Email<input name="email" type="email" autocomplete="email" spellcheck="false" placeholder="you@example.com"></label>
         <button class="text-btn" type="submit">Save</button>
       </form>
+      <p class="field-hint">The Thursday letter and password resets go here.</p>
       <p class="notice account-mail-note" hidden></p>
+      <form class="password-form">
+        <p class="field-title">Password</p>
+        <div class="password-fields">
+          <label>Current<input name="current" type="password" autocomplete="current-password"></label>
+          <label>New<input name="password" type="password" autocomplete="new-password"></label>
+          <button class="ghost" type="submit">Change</button>
+        </div>
+        <p class="field-hint">At least 8 characters, with a letter and a digit. Other devices will be signed out.</p>
+        <p class="notice password-note" hidden></p>
+      </form>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2 class="section-title">Sessions</h2>
+        <button class="text-btn sign-out-others" type="button" hidden>Sign out other sessions</button>
+      </div>
+      <ul class="sessions"></ul>
+    </section>
+
+    <section class="panel data-panel">
+      <h2 class="section-title">Your data</h2>
+      <div class="data-row">
+        <div>
+          <p class="field-title">Export</p>
+          <p class="field-hint">Your queue and everything you have watched, as a JSON file.</p>
+        </div>
+        <a class="ghost export-link" href="/api/export" download>Download</a>
+      </div>
+      <div class="data-row">
+        <div>
+          <p class="field-title">Delete account</p>
+          <p class="field-hint">Removes your queue, history, and sessions. This cannot be undone.</p>
+        </div>
+        <button class="ghost danger delete-open" type="button">Delete…</button>
+      </div>
+      <form class="delete-form" hidden>
+        <label>Type your password to confirm<input name="password" type="password" autocomplete="current-password"></label>
+        <div class="delete-actions">
+          <button class="text-btn delete-cancel" type="button">Cancel</button>
+          <button class="danger-btn" type="submit">Delete forever</button>
+        </div>
+      </form>
     </section>
   </main>
   <footer class="foot">© 2026 Gloaming</footer>
