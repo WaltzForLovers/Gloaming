@@ -135,7 +135,8 @@ function paintPicks(list, cards) {
       if (card.reason) {
         const why = document.createElement("span");
         why.className = "pick-why";
-        why.textContent = card.reason;
+        why.textContent = card.reason.split("\":")[0] + (card.reason.includes("\":") ? "\"" : "");
+        link.title = card.reason;
         link.append(why);
       }
       list.append(link);
@@ -884,19 +885,40 @@ function bindQueue() {
       row.dataset.id = item.id;
       const total = item.remainingMinutes || item.episodes * item.average;
       const length = total > 0 ? formatMinutes(total) : (item.totalEpisodes > 0 && item.episodes === 0 ? "all episodes watched" : "runtime unknown");
-      const kind = item.kind === "series" && item.seasonNumber ? "season " + item.seasonNumber : kindOf(item);
-      const left = item.kind === "series" && item.totalEpisodes ? " · " + item.episodes + " of " + item.totalEpisodes + " left" : "";
+      const series = item.kind === "series" && item.totalEpisodes > 0;
+      const meta = series
+        ? (item.episodes > 0 ? item.episodes + " of " + item.totalEpisodes + " episodes left" : "all episodes watched")
+        : (kindOf(item) === "film" ? "film" : "");
       row.innerHTML = `
         <button class="grip" type="button" aria-label="Drag"><span></span></button>
         <a class="q-open">
           <div class="hit-name"></div>
           <div class="hit-meta"></div>
         </a>
-        <div class="q-actions">
-          <button class="ghost" type="button" data-dir="up">higher</button>
-          <button class="ghost" type="button" data-dir="down">lower</button>
-          <button class="ghost danger" type="button" data-dir="remove">remove</button>
+        <div class="q-side">
+          <div class="q-time"></div>
+          <div class="q-actions">
+            <button class="icon-btn" type="button" data-dir="up" aria-label="Higher" title="Higher">↑</button>
+            <button class="icon-btn" type="button" data-dir="down" aria-label="Lower" title="Lower">↓</button>
+            <button class="icon-btn danger" type="button" data-dir="remove" aria-label="Remove" title="Remove">✕</button>
+          </div>
         </div>`;
+      const time = row.querySelector(".q-time");
+      if (total > 0) {
+        formatMinutes(total).split(" ").forEach((part) => {
+          const span = document.createElement("span");
+          span.className = /^\d/.test(part) ? "q-num" : "q-unit";
+          span.textContent = part;
+          time.append(span);
+        });
+        const tail = document.createElement("span");
+        tail.className = "q-left";
+        tail.textContent = "left";
+        time.append(tail);
+      } else {
+        time.classList.add("q-time-none");
+        time.textContent = length;
+      }
       const href = "title.html?id=" + item.titleId + (item.seasonNumber ? "&season=" + item.seasonNumber : "");
       const posterLink = document.createElement("a");
       posterLink.className = "q-poster";
@@ -911,7 +933,15 @@ function bindQueue() {
       row.querySelector(".grip").after(posterLink);
       row.querySelector(".q-open").href = href;
       row.querySelector(".hit-name").textContent = item.name;
-      row.querySelector(".hit-meta").textContent = (index + 1) + " · " + kind + " · " + length + left;
+      row.querySelector(".hit-meta").textContent = meta;
+      if (series) {
+        const bar = document.createElement("span");
+        bar.className = "q-progress";
+        const fill = document.createElement("span");
+        fill.style.width = Math.round(((item.totalEpisodes - item.episodes) / item.totalEpisodes) * 100) + "%";
+        bar.append(fill);
+        row.querySelector(".q-open").append(bar);
+      }
       row.querySelector('[data-dir="up"]').disabled = index === 0;
       row.querySelector('[data-dir="down"]').disabled = index === items.length - 1;
       list.append(row);
