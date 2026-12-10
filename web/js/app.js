@@ -1,5 +1,22 @@
 const EASE = "cubic-bezier(0.2, 0, 0, 1)";
 const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const tryQueries = [
+  "Frieren", "Severance", "The Bear", "Dune", "Arcane", "Shogun", "Fallout", "Succession",
+  "Dark", "Fargo", "Mindhunter", "True Detective", "Better Call Saul", "The Last of Us",
+  "Attack on Titan", "Death Note", "Cowboy Bebop", "Vinland Saga", "Spirited Away", "Interstellar",
+  "Oppenheimer", "Parasite", "Blade Runner 2049", "Mad Men", "Twin Peaks", "Ted Lasso",
+  "Andor", "Peaky Blinders", "Chainsaw Man", "Mob Psycho 100",
+];
+
+function pickTries(count) {
+  const pool = tryQueries.slice();
+  for (let i = pool.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, count);
+}
+
 const featuredQueries = [
   "Breaking Bad",
   "Chernobyl",
@@ -484,6 +501,17 @@ function bindSearch() {
     discover.hidden = discoverList.children.length === 0 || Array.from(form.q.value.trim()).length >= 2;
   }
 
+  const tries = document.querySelector(".tries");
+  if (tries) {
+    tries.querySelectorAll(".try").forEach((button) => button.remove());
+    pickTries(4).forEach((query) => {
+      const button = document.createElement("button");
+      button.className = "try";
+      button.type = "button";
+      button.textContent = query;
+      tries.append(button);
+    });
+  }
   document.querySelectorAll(".try").forEach((button) => {
     button.addEventListener("click", () => {
       form.q.value = button.textContent;
