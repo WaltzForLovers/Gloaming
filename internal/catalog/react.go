@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/WaltzForLovers/Gloaming/internal/apperr"
 	"github.com/WaltzForLovers/Gloaming/internal/events"
 	"github.com/WaltzForLovers/Gloaming/internal/follow"
 	"github.com/WaltzForLovers/Gloaming/internal/storage"
@@ -115,6 +116,22 @@ func (s *Service) Suggestions(ctx context.Context, userID int64) ([]Card, error)
 		}
 	}
 	return cards, nil
+}
+
+func (s *Service) WatchLog(ctx context.Context, userID int64) ([]storage.Watch, error) {
+	log, err := s.db.Watches(ctx, userID)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	return log, nil
+}
+
+func (s *Service) Finished(ctx context.Context, userID int64) ([]storage.Finished, error) {
+	done, err := s.db.FinishedSeasons(ctx, userID)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	return done, nil
 }
 
 func (s *Service) Letter(ctx context.Context, userID int64) (string, error) {

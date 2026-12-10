@@ -37,6 +37,7 @@ type Card struct {
 	Genres         []string
 	Reason         string
 	Assembling     bool
+	Rating         float64
 }
 
 type Show struct {
@@ -345,6 +346,7 @@ answered:
 			card.Summary = summary
 		}
 		card.Genres = item.show.Genres
+		card.Rating = saved.Rating
 		card.Assembling = saved.Assembling
 		if saved.Assembling || (item.show.WikiTitle != "" && saved.Poster == "") {
 			s.enqueue(saved.ID, item.show.WikiTitle)
@@ -634,6 +636,7 @@ func cardFrom(title storage.Title) Card {
 		Poster:         title.Poster,
 		Summary:        title.Summary,
 		Assembling:     title.Assembling,
+		Rating:         title.Rating,
 	}
 }
 

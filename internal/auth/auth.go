@@ -195,6 +195,104 @@ func (s *Service) Login(ctx context.Context, name, password string) (string, Use
 	return token, User{ID: stored.ID, Username: stored.Username}, nil
 }
 
+const maxDisplayName = 40
+
+func (s *Service) Account(ctx context.Context, userID int64) (storage.Account, error) {
+	account, err := s.db.Account(ctx, userID)
+	if errors.Is(err, storage.ErrNotFound) {
+		return storage.Account{}, apperr.Unauthorized()
+	}
+	if err != nil {
+		return storage.Account{}, apperr.Internal(err)
+	}
+	return account, nil
+}
+
+func (s *Service) SetName(ctx context.Context, userID int64, name string) (string, error) {
+	name = strings.Join(strings.Fields(name), " ")
+	if utf8.RuneCountInString(name) > maxDisplayName {
+		return "", apperr.Validation("Name: up to 40 characters.")
+	}
+	for _, r := range name {
+		if unicode.IsControl(r) {
+			return "", apperr.Validation("Name: letters, digits, and spaces.")
+		}
+	}
+	if err := s.db.SetDisplayName(ctx, userID, name); err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			return "", apperr.Unauthorized()
+		}
+		return "", apperr.Internal(err)
+	}
+	return name, nil
+}
+
+func (s *Service) checkPassword(ctx context.Context, userID int64, password string) error {
+	hash, err := s.db.PasswordHash(ctx, userID)
+	if errors.Is(err, storage.ErrNotFound) {
+		return apperr.Unauthorized()
+	}
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) != nil {
+		return apperr.Validation("The current password is wrong.")
+	}
+	return nil
+}
+
+func (s *Service) ChangePassword(ctx context.Context, userID int64, keepToken, current, next string) error {
+	if err := s.checkPassword(ctx, userID, current); err != nil {
+		return err
+	}
+	if err := validate("reset_ok", next); err != nil {
+		return err
+	}
+	if current == next {
+		return apperr.Validation("The new password is the same as the current one.")
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(next), bcryptCost)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	if err := s.db.SetPassword(ctx, userID, string(hash)); err != nil {
+		return apperr.Internal(err)
+	}
+	if err := s.db.DeleteOtherSessions(ctx, userID, keepToken); err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
+}
+
+func (s *Service) NoteDevice(ctx context.Context, token, device string) {
+	_ = s.db.SetSessionDevice(ctx, token, device)
+}
+
+func (s *Service) Sessions(ctx context.Context, userID int64) ([]storage.Session, error) {
+	sessions, err := s.db.Sessions(ctx, userID, s.now())
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	return sessions, nil
+}
+
+func (s *Service) SignOutOthers(ctx context.Context, userID int64, keepToken string) error {
+	if err := s.db.DeleteOtherSessions(ctx, userID, keepToken); err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
+}
+
+func (s *Service) DeleteAccount(ctx context.Context, userID int64, password string) error {
+	if err := s.checkPassword(ctx, userID, password); err != nil {
+		return err
+	}
+	if err := s.db.DeleteUser(ctx, userID); err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
+}
+
 func (s *Service) account(ctx context.Context, name string) (storage.User, error) {
 	name = strings.TrimSpace(name)
 	if strings.Contains(name, "@") {
