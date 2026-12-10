@@ -27,6 +27,60 @@ const animeQuery = `query ($search: String, $perPage: Int) {
   }
 }`
 
+const animeGenreQuery = `query ($genre: String, $perPage: Int) {
+  Page(perPage: $perPage) {
+    media(genre: $genre, type: ANIME, isAdult: false, sort: POPULARITY_DESC) {
+      id
+      format
+      episodes
+      duration
+      startDate { year }
+      title { romaji english }
+      coverImage { large }
+      genres
+      averageScore
+      description(asHtml: false)
+      nextAiringEpisode { episode }
+    }
+  }
+}`
+
+const animePopularQuery = `query ($perPage: Int) {
+  Page(perPage: $perPage) {
+    media(type: ANIME, isAdult: false, sort: POPULARITY_DESC) {
+      id
+      format
+      episodes
+      duration
+      startDate { year }
+      title { romaji english }
+      coverImage { large }
+      genres
+      averageScore
+      description(asHtml: false)
+      nextAiringEpisode { episode }
+    }
+  }
+}`
+
+var animeGenreNames = map[string]string{
+	"Drama": "Drama", "Comedy": "Comedy", "Action": "Action", "Adventure": "Adventure",
+	"Mystery": "Mystery", "Thriller": "Thriller", "Romance": "Romance", "Fantasy": "Fantasy",
+	"Science-Fiction": "Sci-Fi", "Horror": "Horror",
+}
+
+func (c *AniList) AnimeByGenre(ctx context.Context, genre string, limit int) ([]Show, error) {
+	query, variables := animePopularQuery, map[string]any{"perPage": limit}
+	if genre != "Anime" {
+		name, ok := animeGenreNames[genre]
+		if !ok {
+			return nil, nil
+		}
+		query, variables = animeGenreQuery, map[string]any{"genre": name, "perPage": limit}
+	}
+	return c.page(ctx, query, variables)
+}
+
 var animeGenres = map[string]string{
 	"Sci-Fi": "Science-Fiction",
 }
@@ -47,14 +101,18 @@ func (c *AniList) WithCache(cache Cache) *AniList {
 }
 
 func (c *AniList) SearchAnime(ctx context.Context, query string) ([]Show, error) {
+	return c.page(ctx, animeQuery, map[string]any{"search": query, "perPage": animeSearchLimit})
+}
+
+func (c *AniList) page(ctx context.Context, query string, variables map[string]any) ([]Show, error) {
 	payload, err := json.Marshal(map[string]any{
-		"query":     animeQuery,
-		"variables": map[string]any{"search": query, "perPage": animeSearchLimit},
+		"query":     query,
+		"variables": variables,
 	})
 	if err != nil {
 		return nil, err
 	}
-	body, status, err := postBody(ctx, c.http, c.cache, "Gloaming/1.0 (local watch queue)", c.endpoint, payload)
+	body, status, err := postBody(ctx, c.http, c.cache, userAgent, c.endpoint, payload)
 	if err != nil {
 		return nil, err
 	}

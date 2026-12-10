@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gloaming — Profile</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body data-page="profile">
+  <div class="bar" aria-hidden="true"></div>
+  <header class="top">
+    <div class="brand-row">
+      <a class="brand" href="queue.html">Gloaming</a>
+      <nav class="nav">
+        <a href="queue.html" data-page="queue">Queue</a>
+        <a href="search.html" data-page="search">Search</a>
+      </nav>
+    </div>
+    <div class="session">
+      <span class="who"></span>
+      <button class="text-btn" id="logout" type="button">Sign out</button>
+    </div>
+  </header>
+  <main class="page">
+    <section class="profile-hero">
+      <span class="avatar" aria-hidden="true"></span>
+      <div>
+        <p class="eyebrow">Profile</p>
+        <h1 class="profile-name"></h1>
+      </div>
+    </section>
+    <div class="alert"><div><p></p></div></div>
+    <section class="profile-card">
+      <h2 class="section-title">Letters</h2>
+      <p class="profile-note">The Thursday letter with your week and password resets go to this address.</p>
+      <form class="account-mail">
+        <label>Email<input name="email" type="email" autocomplete="email" spellcheck="false" placeholder="you@example.com"></label>
+        <button class="text-btn" type="submit">Save</button>
+      </form>
+      <p class="notice account-mail-note" hidden></p>
+    </section>
+  </main>
+  <footer class="foot">© 2026 Gloaming</footer>
+  <script src="js/app.js"></script>
+</body>
+</html>

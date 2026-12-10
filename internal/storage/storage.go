@@ -1357,7 +1357,7 @@ func (db *DB) ReplaceSuggestions(ctx context.Context, userID int64, picks []Pick
 
 func (db *DB) Suggestions(ctx context.Context, userID int64) ([]Suggestion, error) {
 	rows, err := db.sql.QueryContext(ctx, `
-SELECT t.id, t.external_id, t.source, t.name, t.year, t.episode_count, t.average_minutes, t.poster, g.reason
+SELECT t.id, t.external_id, t.source, t.name, t.year, t.episode_count, t.average_minutes, t.poster, t.genres, g.reason
 FROM suggestions g
 JOIN titles t ON t.id = g.title_id
 WHERE g.user_id = $1
@@ -1369,13 +1369,66 @@ ORDER BY g.position, t.id`, userID)
 	var out []Suggestion
 	for rows.Next() {
 		var pick Suggestion
+		var genres string
 		title := &pick.Title
-		if err := rows.Scan(&title.ID, &title.ExternalID, &title.Source, &title.Name, &title.Year, &title.EpisodeCount, &title.AverageMinutes, &title.Poster, &pick.Reason); err != nil {
+		if err := rows.Scan(&title.ID, &title.ExternalID, &title.Source, &title.Name, &title.Year, &title.EpisodeCount, &title.AverageMinutes, &title.Poster, &genres, &pick.Reason); err != nil {
 			return nil, err
 		}
+		title.Genres = splitGenres(genres)
 		out = append(out, pick)
 	}
 	return out, rows.Err()
+}
+
+func (db *DB) TitlesByGenre(ctx context.Context, userID int64, genre string, limit int) ([]Title, error) {
+	rows, err := db.sql.QueryContext(ctx, `
+SELECT t.id, t.external_id, t.source, t.name, t.year, t.episode_count, t.average_minutes, t.poster, t.genres, t.rating
+FROM titles t
+WHERE $2 = ANY(string_to_array(t.genres, ','))
+  AND t.poster <> ''
+  AND (t.owner_id IS NULL OR t.owner_id = $1)
+  AND t.id NOT IN (SELECT s.title_id FROM queue_items q JOIN seasons s ON s.id = q.season_id WHERE q.user_id = $1)
+ORDER BY t.rating DESC, t.year DESC, t.id
+LIMIT $3`, userID, genre, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Title
+	for rows.Next() {
+		var title Title
+		var genres string
+		if err := rows.Scan(&title.ID, &title.ExternalID, &title.Source, &title.Name, &title.Year, &title.EpisodeCount, &title.AverageMinutes, &title.Poster, &genres, &title.Rating); err != nil {
+			return nil, err
+		}
+		title.Genres = splitGenres(genres)
+		out = append(out, title)
+	}
+	return out, rows.Err()
+}
+
+func (db *DB) QueuedTitleIDs(ctx context.Context, userID int64) (map[int64]bool, error) {
+	rows, err := db.sql.QueryContext(ctx, `
+SELECT DISTINCT s.title_id FROM queue_items q JOIN seasons s ON s.id = q.season_id WHERE q.user_id = $1`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids[id] = true
+	}
+	return ids, rows.Err()
+}
+
+func (db *DB) CountSource(ctx context.Context, source string) (int, error) {
+	var n int
+	err := db.sql.QueryRowContext(ctx, `SELECT COUNT(*) FROM titles WHERE source = $1`, source).Scan(&n)
+	return n, err
 }
 
 func isUnique(err error) bool {

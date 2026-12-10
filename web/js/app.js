@@ -1,5 +1,22 @@
 const EASE = "cubic-bezier(0.2, 0, 0, 1)";
 const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const tryQueries = [
+  "Frieren", "Severance", "The Bear", "Dune", "Arcane", "Shogun", "Fallout", "Succession",
+  "Dark", "Fargo", "Mindhunter", "True Detective", "Better Call Saul", "The Last of Us",
+  "Attack on Titan", "Death Note", "Cowboy Bebop", "Vinland Saga", "Spirited Away", "Interstellar",
+  "Oppenheimer", "Parasite", "Blade Runner 2049", "Mad Men", "Twin Peaks", "Ted Lasso",
+  "Andor", "Peaky Blinders", "Chainsaw Man", "Mob Psycho 100",
+];
+
+function pickTries(count) {
+  const pool = tryQueries.slice();
+  for (let i = pool.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, count);
+}
+
 const featuredQueries = [
   "Breaking Bad",
   "Chernobyl",
@@ -113,16 +130,96 @@ function rememberPickPage(start) {
   }
 }
 
+function readPickGenre() {
+  try {
+    return sessionStorage.getItem("gloaming.pickGenre") || "";
+  } catch (err) {
+    return "";
+  }
+}
+
+function rememberPickGenre(genre) {
+  try {
+    sessionStorage.setItem("gloaming.pickGenre", genre);
+  } catch (err) {
+    /* a private window has no storage; the filter still works for this visit */
+  }
+}
+
+const pickGenres = ["Drama", "Comedy", "Action", "Adventure", "Crime", "Mystery", "Thriller", "Romance", "Fantasy", "Science-Fiction", "Horror", "Anime"];
+const genreCache = new Map();
+
+function loadGenre(genre) {
+  if (!genreCache.has(genre)) {
+    genreCache.set(genre, api("/api/picks?genre=" + encodeURIComponent(genre))
+      .then((data) => data.picks || [])
+      .catch((err) => {
+        genreCache.delete(genre);
+        throw err;
+      }));
+  }
+  return genreCache.get(genre);
+}
+
 function paintPicks(list, cards) {
-  const all = cards || [];
+  const every = cards || [];
   const size = 6;
   const more = list.parentElement && list.parentElement.querySelector(".pick-more");
+  const genres = pickGenres;
+  let genre = readPickGenre();
+  if (!genres.includes(genre)) genre = "";
+  let all = every;
+  let token = 0;
+  const choose = (name, keepPage) => {
+    genre = name;
+    rememberPickGenre(genre);
+    if (!keepPage) start = 0;
+    paintChips();
+    const mine = ++token;
+    if (!genre) {
+      all = every;
+      draw();
+      return;
+    }
+    list.classList.add("is-loading");
+    loadGenre(genre).then((found) => {
+      if (mine !== token) return;
+      list.classList.remove("is-loading");
+      all = found;
+      if (start >= all.length) start = 0;
+      draw();
+    }).catch((err) => {
+      if (mine !== token) return;
+      list.classList.remove("is-loading");
+      if (!gone(err)) showError(err.message);
+    });
+  };
   let start = readPickPage();
   if (start < 0 || start >= all.length || start % size !== 0) start = 0;
+  let chips = list.parentElement && list.parentElement.querySelector(".pick-genres");
+  if (!chips && list.parentElement && genres.length > 1) {
+    chips = document.createElement("div");
+    chips.className = "pick-genres";
+    list.before(chips);
+  }
+  const paintChips = () => {
+    if (!chips) return;
+    chips.hidden = genres.length < 2;
+    chips.replaceChildren();
+    ["", ...genres].forEach((name) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "filter";
+      chip.textContent = name || "All";
+      chip.setAttribute("aria-pressed", String(name === genre));
+      chip.onclick = () => choose(name, false);
+      chips.append(chip);
+    });
+  };
   const draw = () => {
     rememberPickPage(start);
     const shown = all.slice(start, start + size);
-    list.dataset.pickSig = start + ":" + shown.map((card) => card.titleId || card.id).join(",");
+    list.dataset.pickSig = genre + "|" + start + ":" + shown.map((card) => card.titleId || card.id).join(",");
     list.replaceChildren();
     shown.forEach((card) => {
       const link = document.createElement("a");
@@ -151,9 +248,15 @@ function paintPicks(list, cards) {
       draw();
     };
   }
+  if (genre) {
+    if ((list.dataset.pickSig || "").startsWith(genre + "|") && list.children.length) return;
+    choose(genre, true);
+    return;
+  }
   const shown = all.slice(start, start + size);
-  const signature = start + ":" + shown.map((card) => card.titleId || card.id).join(",");
+  const signature = "|" + start + ":" + shown.map((card) => card.titleId || card.id).join(",");
   if (list.dataset.pickSig === signature && list.children.length) return;
+  paintChips();
   draw();
 }
 
@@ -322,7 +425,12 @@ function paintChrome(user) {
   const who = document.querySelector(".who");
   const logout = document.querySelector("#logout");
   if (!who || !user) return;
-  who.textContent = user.username;
+  const link = document.createElement("a");
+  link.className = "who";
+  link.href = "profile.html";
+  if (page === "profile") link.setAttribute("aria-current", "page");
+  link.textContent = user.username;
+  who.replaceWith(link);
   logout.hidden = false;
   logout.addEventListener("click", async () => {
     try {
@@ -380,6 +488,12 @@ function bindAuth(mode) {
       showError(err.message);
     }
   });
+}
+
+function bindProfile(user) {
+  const name = user.username || "";
+  document.querySelector(".profile-name").textContent = name;
+  document.querySelector(".avatar").textContent = Array.from(name)[0] ? Array.from(name)[0].toUpperCase() : "";
 }
 
 function bindAccountMail(user) {
@@ -481,9 +595,20 @@ function bindSearch() {
 
   function paintDiscover(cards) {
     paintPicks(discoverList, cards);
-    discover.hidden = discoverList.children.length === 0 || Array.from(form.q.value.trim()).length >= 2;
+    discover.hidden = (cards || []).length === 0 || Array.from(form.q.value.trim()).length >= 2;
   }
 
+  const tries = document.querySelector(".tries");
+  if (tries) {
+    tries.querySelectorAll(".try").forEach((button) => button.remove());
+    pickTries(4).forEach((query) => {
+      const button = document.createElement("button");
+      button.className = "try";
+      button.type = "button";
+      button.textContent = query;
+      tries.append(button);
+    });
+  }
   document.querySelectorAll(".try").forEach((button) => {
     button.addEventListener("click", () => {
       form.q.value = button.textContent;
@@ -1502,8 +1627,11 @@ async function boot() {
   }
   paintChrome(user);
   if (page === "search") bindSearch();
-  if (page === "queue") {
+  if (page === "profile") {
+    bindProfile(user);
     bindAccountMail(user);
+  }
+  if (page === "queue") {
     bindQueue();
   }
   if (page === "title") bindTitle();

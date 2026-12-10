@@ -111,6 +111,7 @@ func (s *Service) Suggestions(ctx context.Context, userID int64) ([]Card, error)
 			ID: title.ID, ExternalID: title.ExternalID, Name: title.Name, Year: title.Year,
 			EpisodeCount: title.EpisodeCount, AverageMinutes: title.AverageMinutes,
 			Kind: KindOf(title.EpisodeCount), Poster: title.Poster, Reason: pick.Reason,
+			Genres: title.Genres,
 		}
 	}
 	return cards, nil

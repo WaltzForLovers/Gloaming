@@ -124,6 +124,12 @@ func main() {
 		bus.Consume(context.Background(), events.TopicWatched, "gloaming-watched", svc.HandleWatched)
 		bus.Consume(context.Background(), events.TopicCard, "gloaming-card", svc.HandleCard)
 	}
+	if os.Getenv("GLOAMING_SEED") != "off" {
+		go func() {
+			svc.WarmGenres(context.Background())
+			svc.SeedShows(context.Background())
+		}()
+	}
 	accounts := auth.New(db).UseMail(sender, publicURL)
 	handler := metrics.Wrap(httpapi.Guard(posters.Mount(posterDir, httpapi.New(accounts, svc, queue.New(db), os.Stderr, web.Files)), gate))
 	if err := httpapi.ListenAndServe(addr, handler); err != nil {
