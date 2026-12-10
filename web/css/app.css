@@ -833,6 +833,8 @@ a.primary:hover { text-decoration: none; }
 .detail-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
 .detail-actions .primary, .detail-actions .ghost { margin-top: 0; }
 .filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.pick-genres { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.pick-genres[hidden] { display: none; }
 .filter {
   background: transparent;
   border: 1px solid var(--line);

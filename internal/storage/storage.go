@@ -1357,7 +1357,7 @@ func (db *DB) ReplaceSuggestions(ctx context.Context, userID int64, picks []Pick
 
 func (db *DB) Suggestions(ctx context.Context, userID int64) ([]Suggestion, error) {
 	rows, err := db.sql.QueryContext(ctx, `
-SELECT t.id, t.external_id, t.source, t.name, t.year, t.episode_count, t.average_minutes, t.poster, g.reason
+SELECT t.id, t.external_id, t.source, t.name, t.year, t.episode_count, t.average_minutes, t.poster, t.genres, g.reason
 FROM suggestions g
 JOIN titles t ON t.id = g.title_id
 WHERE g.user_id = $1
@@ -1369,10 +1369,12 @@ ORDER BY g.position, t.id`, userID)
 	var out []Suggestion
 	for rows.Next() {
 		var pick Suggestion
+		var genres string
 		title := &pick.Title
-		if err := rows.Scan(&title.ID, &title.ExternalID, &title.Source, &title.Name, &title.Year, &title.EpisodeCount, &title.AverageMinutes, &title.Poster, &pick.Reason); err != nil {
+		if err := rows.Scan(&title.ID, &title.ExternalID, &title.Source, &title.Name, &title.Year, &title.EpisodeCount, &title.AverageMinutes, &title.Poster, &genres, &pick.Reason); err != nil {
 			return nil, err
 		}
+		title.Genres = splitGenres(genres)
 		out = append(out, pick)
 	}
 	return out, rows.Err()
