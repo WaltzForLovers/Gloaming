@@ -22,10 +22,11 @@ var filmTypes = map[string]bool{
 }
 
 type Wikidata struct {
-	wiki  string
-	pages string
-	http  *http.Client
-	cache Cache
+	wiki   string
+	pages  string
+	sparql string
+	http   *http.Client
+	cache  Cache
 }
 
 func (c *Wikidata) WithCache(cache Cache) *Wikidata {
@@ -34,11 +35,97 @@ func (c *Wikidata) WithCache(cache Cache) *Wikidata {
 }
 
 func NewWikidata(wikiBase, pagesBase string) *Wikidata {
-	return &Wikidata{
-		wiki:  strings.TrimRight(wikiBase, "/"),
-		pages: strings.TrimRight(pagesBase, "/"),
-		http:  &http.Client{},
+	wiki := strings.TrimRight(wikiBase, "/")
+	sparql := wiki + "/sparql"
+	if wiki == "https://www.wikidata.org" {
+		sparql = "https://query.wikidata.org/sparql"
 	}
+	return &Wikidata{
+		wiki:   wiki,
+		pages:  strings.TrimRight(pagesBase, "/"),
+		sparql: sparql,
+		http:   &http.Client{},
+	}
+}
+
+var filmGenreIDs = map[string]string{
+	"Drama":           "Q130232",
+	"Comedy":          "Q157443",
+	"Action":          "Q188473",
+	"Adventure":       "Q319221",
+	"Crime":           "Q959790",
+	"Mystery":         "Q1200678",
+	"Thriller":        "Q2484376",
+	"Romance":         "Q1054574",
+	"Fantasy":         "Q157394",
+	"Science-Fiction": "Q471839",
+	"Horror":          "Q200092",
+}
+
+func (c *Wikidata) FilmsByGenre(ctx context.Context, genre string, limit int) ([]Show, error) {
+	genreID, ok := filmGenreIDs[genre]
+	if !ok {
+		return nil, nil
+	}
+	query := "SELECT ?film WHERE { ?film wdt:P31 wd:Q11424; wdt:P136 wd:" + genreID +
+		"; wikibase:sitelinks ?links. FILTER(?links > 40) } ORDER BY DESC(?links) LIMIT " + strconv.Itoa(limit)
+	var payload struct {
+		Results struct {
+			Bindings []struct {
+				Film struct {
+					Value string `json:"value"`
+				} `json:"film"`
+			} `json:"bindings"`
+		} `json:"results"`
+	}
+	if err := c.patient(ctx, func() error {
+		return c.get(ctx, c.sparql+"?"+url.Values{"query": {query}, "format": {"json"}}.Encode(), &payload)
+	}); err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(payload.Results.Bindings))
+	for _, binding := range payload.Results.Bindings {
+		id := binding.Film.Value[strings.LastIndex(binding.Film.Value, "/")+1:]
+		if strings.HasPrefix(id, "Q") {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	var films []Show
+	var titles []string
+	for start := 0; start < len(ids) && len(films) < limit; start += 4 {
+		end := min(start+4, len(ids))
+		var part []Show
+		var names []string
+		err := c.patient(ctx, func() error {
+			var err error
+			part, names, err = c.films(ctx, ids[start:end], limit-len(films))
+			return err
+		})
+		if err != nil {
+			if len(films) == 0 {
+				return nil, err
+			}
+			break
+		}
+		films = append(films, part...)
+		titles = append(titles, names...)
+	}
+	if len(films) == 0 {
+		return nil, nil
+	}
+	pctx, pcancel := context.WithTimeout(ctx, 4*time.Second)
+	defer pcancel()
+	posters, _ := c.posters(pctx, titles)
+	for i := range films {
+		films[i].Genres = []string{genre}
+		if i < len(titles) && titles[i] != "" {
+			films[i].Poster = posters[titles[i]]
+		}
+	}
+	return films, nil
 }
 
 func (c *Wikidata) SearchFilms(ctx context.Context, query string) ([]Show, error) {
@@ -46,7 +133,7 @@ func (c *Wikidata) SearchFilms(ctx context.Context, query string) ([]Show, error
 	if err != nil || len(ids) == 0 {
 		return nil, err
 	}
-	films, titles, err := c.films(ctx, ids)
+	films, titles, err := c.films(ctx, ids, searchLimit)
 	if err != nil || len(films) == 0 {
 		return films, err
 	}
@@ -63,6 +150,22 @@ func (c *Wikidata) SearchFilms(ctx context.Context, query string) ([]Show, error
 		films[i].Poster = posters[title]
 	}
 	return films, nil
+}
+
+func (c *Wikidata) patient(ctx context.Context, call func() error) error {
+	var err error
+	for attempt := range 3 {
+		err = call()
+		if err != statusError(http.StatusTooManyRequests) {
+			return err
+		}
+		select {
+		case <-time.After(time.Duration(attempt+1) * 10 * time.Second):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return err
 }
 
 func (c *Wikidata) searchIDs(ctx context.Context, query string) ([]string, error) {
@@ -136,7 +239,7 @@ func (c *Wikidata) searchLang(ctx context.Context, query, lang string) ([]string
 	return ids, nil
 }
 
-func (c *Wikidata) films(ctx context.Context, ids []string) ([]Show, []string, error) {
+func (c *Wikidata) films(ctx context.Context, ids []string, limit int) ([]Show, []string, error) {
 	endpoint := c.wiki + "/w/api.php?" + url.Values{
 		"action":     {"wbgetentities"},
 		"ids":        {strings.Join(ids, "|")},
@@ -164,7 +267,7 @@ func (c *Wikidata) films(ctx context.Context, ids []string) ([]Show, []string, e
 		}
 		films = append(films, show)
 		titles = append(titles, title)
-		if len(films) == searchLimit {
+		if len(films) == limit {
 			break
 		}
 	}
@@ -219,7 +322,7 @@ func (c *Wikidata) poster(ctx context.Context, title string) (string, error) {
 }
 
 func (c *Wikidata) get(ctx context.Context, endpoint string, dest any) error {
-	body, status, err := loadBody(ctx, c.http, c.cache, "Gloaming/1.0 (local watch queue)", endpoint)
+	body, status, err := loadBody(ctx, c.http, c.cache, userAgent, endpoint)
 	if err != nil {
 		return err
 	}
@@ -271,20 +374,23 @@ func (e wikiEntity) film() bool {
 
 func (e wikiEntity) show(id string) (Show, string, bool) {
 	number, err := strconv.Atoi(strings.TrimPrefix(id, "Q"))
-	name := e.Labels["ru"].Value
+	name := e.Labels["en"].Value
 	if name == "" {
-		name = e.Labels["en"].Value
+		name = articleName(e.Sitelinks["enwiki"].Title)
+	}
+	if name == "" {
+		name = e.Labels["ru"].Value
 	}
 	if err != nil || number <= 0 || name == "" {
 		return Show{}, "", false
 	}
-	title := e.Sitelinks["ruwiki"].Title
+	title := e.Sitelinks["enwiki"].Title
 	if title == "" {
-		title = e.Sitelinks["enwiki"].Title
+		title = e.Sitelinks["ruwiki"].Title
 	}
-	summary := e.Descriptions["ru"].Value
+	summary := e.Descriptions["en"].Value
 	if summary == "" {
-		summary = e.Descriptions["en"].Value
+		summary = e.Descriptions["ru"].Value
 	}
 	return Show{
 		ID:        number,
@@ -295,6 +401,13 @@ func (e wikiEntity) show(id string) (Show, string, bool) {
 		WikiTitle: title,
 		Summary:   summary,
 	}, title, true
+}
+
+func articleName(title string) string {
+	if open := strings.LastIndex(title, " ("); open > 0 && strings.HasSuffix(title, ")") {
+		return title[:open]
+	}
+	return title
 }
 
 func (e wikiEntity) year() int {

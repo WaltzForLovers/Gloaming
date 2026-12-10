@@ -1407,6 +1407,30 @@ LIMIT $3`, userID, genre, limit)
 	return out, rows.Err()
 }
 
+func (db *DB) QueuedTitleIDs(ctx context.Context, userID int64) (map[int64]bool, error) {
+	rows, err := db.sql.QueryContext(ctx, `
+SELECT DISTINCT s.title_id FROM queue_items q JOIN seasons s ON s.id = q.season_id WHERE q.user_id = $1`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids[id] = true
+	}
+	return ids, rows.Err()
+}
+
+func (db *DB) CountSource(ctx context.Context, source string) (int, error) {
+	var n int
+	err := db.sql.QueryRowContext(ctx, `SELECT COUNT(*) FROM titles WHERE source = $1`, source).Scan(&n)
+	return n, err
+}
+
 func isUnique(err error) bool {
 	return uniqueConstraint(err) != ""
 }

@@ -13,6 +13,8 @@ import (
 
 const catalogCacheTTL = 12 * time.Hour
 
+const userAgent = "Gloaming/1.0 (https://github.com/WaltzForLovers/Gloaming)"
+
 type Cache interface {
 	Get(ctx context.Context, key string) ([]byte, bool)
 	Set(ctx context.Context, key string, value []byte)

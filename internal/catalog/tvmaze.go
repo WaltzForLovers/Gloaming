@@ -47,6 +47,36 @@ func (c *HTTPClient) SearchShows(ctx context.Context, query string) ([]Show, err
 	return shows, nil
 }
 
+func (c *HTTPClient) ShowPage(ctx context.Context, page int) ([]Show, bool, error) {
+	endpoint := fmt.Sprintf("%s/shows?page=%d", c.baseURL, page)
+	body, status, err := loadBody(ctx, c.http, nil, userAgent, endpoint)
+	if err != nil {
+		return nil, false, err
+	}
+	if status == http.StatusNotFound {
+		return nil, true, nil
+	}
+	if status != http.StatusOK {
+		return nil, false, fmt.Errorf("catalog status %d", status)
+	}
+	var payload []showJSON
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return nil, false, fmt.Errorf("catalog json: %w", err)
+	}
+	shows := make([]Show, 0, len(payload))
+	for _, item := range payload {
+		if item.Weight < popularWeight || item.Image == nil || len(item.Genres) == 0 {
+			continue
+		}
+		show := item.toShow()
+		show.Source = sourceTVMaze
+		shows = append(shows, show)
+	}
+	return shows, false, nil
+}
+
+const popularWeight = 90
+
 func (c *HTTPClient) Episodes(ctx context.Context, showID int) ([]Episode, error) {
 	endpoint := fmt.Sprintf("%s/shows/%d/episodes", c.baseURL, showID)
 	var payload []struct {
@@ -112,7 +142,7 @@ func (c *HTTPClient) SeasonPosters(ctx context.Context, showID int) (map[int]str
 }
 
 func (c *HTTPClient) get(ctx context.Context, endpoint string, dest any) error {
-	body, status, err := loadBody(ctx, c.http, c.cache, "Gloaming/1.0", endpoint)
+	body, status, err := loadBody(ctx, c.http, c.cache, userAgent, endpoint)
 	if err != nil {
 		return err
 	}
@@ -134,6 +164,7 @@ type showJSON struct {
 	Genres         []string   `json:"genres"`
 	Summary        *string    `json:"summary"`
 	Rating         ratingJSON `json:"rating"`
+	Weight         int        `json:"weight"`
 	Image          *struct {
 		Medium string `json:"medium"`
 	} `json:"image"`
