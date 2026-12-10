@@ -95,6 +95,23 @@ func TestRegisterLoginAndLogout(t *testing.T) {
 	}
 }
 
+func TestRegisterWithoutEmail(t *testing.T) {
+	svc := newService(t)
+	ctx := context.Background()
+	if _, err := svc.Register(ctx, "bea", "password1", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Register(ctx, "cal", "password1", ""); err != nil {
+		t.Fatalf("second account without email: %v", err)
+	}
+	if _, err := svc.Register(ctx, "dee", "password1", "not-an-address"); apperr.From(err).Code != apperr.CodeValidation {
+		t.Fatalf("bad email: %v", err)
+	}
+	if _, _, err := svc.Login(ctx, "bea", "password1"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestLoginByEmail(t *testing.T) {
 	svc := newService(t)
 	ctx := context.Background()

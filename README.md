@@ -5,7 +5,7 @@
 **A watch queue that knows how long it takes.**
 
 Line up the series, seasons, anime, and films you mean to watch, see exactly when you will finish them,
-and plan tonight episode by episode.
+and plan any free hour episode by episode.
 
 [![test](https://github.com/WaltzForLovers/Gloaming/actions/workflows/test.yml/badge.svg)](https://github.com/WaltzForLovers/Gloaming/actions/workflows/test.yml)
 ![Go](https://img.shields.io/badge/Go-1.25-00ADD8?logo=go&logoColor=white)
@@ -14,7 +14,7 @@ and plan tonight episode by episode.
 ![Kafka](https://img.shields.io/badge/Kafka-3.8-231F20?logo=apachekafka&logoColor=white)
 ![Vanilla JS](https://img.shields.io/badge/frontend-vanilla%20JS-F7DF1E?logo=javascript&logoColor=black)
 
-<img src="docs/screenshots/queue.jpg" alt="The queue with tonight's plan" width="760">
+<img src="docs/screenshots/queue.jpg" alt="The queue with a plan for today" width="760">
 
 </div>
 
@@ -40,8 +40,8 @@ Most watchlists answer *what* you want to watch. Gloaming answers *when*.
 
 Every title in the queue carries its real runtime, episode by episode. Tell Gloaming how long you
 usually watch, and it shows the day the current season ends and the day the whole queue ends. Tell it
-how much time you have tonight, and it lays out the evening: which episodes, in what order, and at what
-time each one starts.
+how much free time you have, morning, afternoon, or night, and it lays it out: which episodes, in what
+order, and at what time each one starts.
 
 ## Features
 
@@ -56,17 +56,17 @@ time each one starts.
 - **Reorder freely.** Drag rows, or use the row menu: *Move up, Move down, Move to top, Move to bottom,
   Mark season watched, Remove*. Removing can be undone.
 
-### Tonight's plan
+### Plan your free time
 
-- **Hours and minutes, not arithmetic.** Enter tonight's window in hours and minutes or pick a preset:
-  30 min, 1 hr, 1.5 hr, 2 hr, 3 hr. Tonight starts from your daily pace.
-- **Episode by episode.** The plan lists every episode with its start time, for example
-  *9:00 PM → 10:41 PM*, and a bar split per episode.
+- **Hours and minutes, not arithmetic.** Enter your free time in hours and minutes or pick a preset:
+  30 min, 1 hr, 1.5 hr, 2 hr, 3 hr. It starts from your daily pace.
+- **Episode by episode.** Pick when you start, now or any half hour in the next day, and the plan lists
+  every episode with its start time, for example *9:00 PM → 10:41 PM*, with a bar split per episode.
 - **Smart hints.** If the next episode does not fit, Gloaming says how much longer you would need and
   offers *Stay 21 min longer*. If time is left, it offers a short episode from later in the queue
   without breaking its order.
-- **One tap after the evening.** *Mark tonight as watched* marks every planned episode, and they count
-  in your stats as real watching.
+- **One tap afterwards.** *Mark as watched* marks every planned episode, and they count in your stats
+  as real watching.
 - **This week.** The queue laid out day by day at your daily pace. An episode never splits across
   days; a long one gets a day to itself.
 
@@ -76,7 +76,8 @@ time each one starts.
   one list without duplicates.
 - **Filter and sort.** Narrow results by genre and sort by relevance, rating, newest, or shortest.
 - **Title pages.** Synopsis, a poster for every season, and a season picker that opens on the first
-  season you have not finished. Mark single episodes, *Watched up to here*, or a whole season.
+  season you have not finished. Tick the circle next to an episode, or anywhere on its row, to mark it;
+  *Watched up to here* and *Season watched* mark many at once.
 - **Your own cards.** If the catalog has no match, save your own title with year, episode count, and
   minutes per episode.
 
@@ -93,16 +94,17 @@ time each one starts.
 | Tab | What you see |
 | --- | --- |
 | **Overview** | This week against your plan, streak of days in a row, total watched, finished seasons and films, a watching-time chart for 7 days, 30 days, or 12 weeks, and a forecast from your real pace next to the plan. |
-| **Activity** | A year heatmap of your evenings and recent episodes with undo. Episodes from one sitting are grouped. |
+| **Activity** | A year heatmap of the days you watched and recent episodes with undo. Episodes from one sitting are grouped. |
 | **Taste** | How your time splits between series, anime, and films, favorite genres, and your most watched titles. |
 | **Shelf** | Every season and film you have finished. |
 
-Seasons marked all at once count as *caught up*, so a single click never inflates one evening.
+Seasons marked all at once count as *caught up*, so a single click never inflates one day.
 
 ### Settings and account
 
-- **Account.** A display name separate from the login, and an email address for letters. Sign in with
-  either the login or the email.
+- **Sign up in seconds.** Just a login and a password, entered twice. An email address is optional and
+  can be added later in Settings for letters and password resets.
+- **Account.** A display name separate from the login you sign in with.
 - **Password.** Change it with the current password; other devices are signed out.
 - **Sessions.** Every signed-in device, with sign-out for one or all of them.
 - **Your data.** Export the queue and the full watch history as JSON, or delete the account.
@@ -126,11 +128,11 @@ Seasons marked all at once count as *caught up*, so a single click never inflate
     <td width="50%"><img src="docs/screenshots/search.jpg" alt="Search with genre picks"><br><sub><b>Search.</b> Picks by genre across films, series, and anime.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/title.jpg" alt="Title page with the season picker"><br><sub><b>Title page.</b> Season picker and episode marks.</sub></td>
+    <td><img src="docs/screenshots/title.jpg" alt="Title page with the season picker"><br><sub><b>Title page.</b> Seasons and a tick for every episode.</sub></td>
     <td><img src="docs/screenshots/profile-overview.jpg" alt="Profile overview"><br><sub><b>Profile.</b> The week, the streak, and the forecast.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/profile-activity.jpg" alt="Activity heatmap"><br><sub><b>Activity.</b> A year of evenings and recent episodes.</sub></td>
+    <td><img src="docs/screenshots/profile-activity.jpg" alt="Activity heatmap"><br><sub><b>Activity.</b> A year of watching and recent episodes.</sub></td>
     <td><img src="docs/screenshots/profile-taste.jpg" alt="Taste tab"><br><sub><b>Taste.</b> Series, anime, and films; genres; most watched.</sub></td>
   </tr>
   <tr>
@@ -250,8 +252,8 @@ Every endpoint speaks JSON and uses the session cookie set by `/api/login`. Erro
 
 | Method | Path | Does |
 | --- | --- | --- |
-| `POST` | `/api/register` | Create an account |
-| `POST` | `/api/login` | Sign in with the login or the email |
+| `POST` | `/api/register` | Create an account with a login and a password |
+| `POST` | `/api/login` | Sign in with the login |
 | `POST` | `/api/logout` | Sign out of this device |
 | `POST` | `/api/password/forgot` | Mail a reset link |
 | `POST` | `/api/password/reset` | Set a new password from the link |
@@ -278,7 +280,7 @@ Every endpoint speaks JSON and uses the session cookie set by `/api/login`. Erro
 | `GET` | `/api/titles/{id}` | A title with seasons and episodes |
 | `GET` | `/api/picks?genre=` | Popular titles in a genre |
 | `POST` | `/api/episodes/{id}` | Mark one episode |
-| `POST` | `/api/episodes/watched` | Mark several episodes; `sitting: true` counts them as an evening |
+| `POST` | `/api/episodes/watched` | Mark several episodes; `sitting: true` counts them as one sitting |
 
 </details>
 
@@ -292,7 +294,7 @@ Every endpoint speaks JSON and uses the session cookie set by `/api/login`. Erro
 | `PATCH` | `/api/queue/{id}` | Move a row up or down |
 | `DELETE` | `/api/queue/{id}` | Remove a row |
 | `PATCH` | `/api/rhythm` | Set minutes a day |
-| `POST` | `/api/plan` | Plan a window: episodes, start offsets, hints |
+| `POST` | `/api/plan` | Plan free time: episodes, start offsets, hints |
 | `GET` | `/api/week` | The next seven days at the daily pace |
 | `GET` | `/api/stats?tz=` | Profile stats in a time zone |
 | `GET` | `/api/history` | Recent episodes and finished seasons |
@@ -313,7 +315,7 @@ internal/
   limit/            Redis rate limiter
   mail/             SMTP sender
   metrics/          Prometheus counters
-  plan/             finish dates, tonight's plan, the week
+  plan/             finish dates, the plan for free time, the week
   posters/          poster copies served from /posters/
   queue/            queue order and remaining time
   stats/            streaks, charts, heatmap, taste, forecast
@@ -329,18 +331,18 @@ docs/screenshots/   images for this README
 
 - [x] Queue by season with finish dates at a daily pace
 - [x] Search across TVMaze, Wikidata, and AniList with genre filters and sorting
-- [x] Tonight's plan episode by episode, with start times and smart hints
+- [x] A plan for any free time, episode by episode, with start times and smart hints
 - [x] The week laid out day by day
 - [x] Recommendations, genre shelves, and random starters
 - [x] Profile with stats, heatmap, taste, and shelf
 - [x] Settings: display name, email, password, sessions, export, deletion
-- [x] Sign-in by login or email, password reset by email, the Thursday letter
+- [x] Sign-up with a login and a password, password reset by email, the Thursday letter
 
 **Next**
 
 - [ ] Translations, starting with Russian next to English
 - [ ] A logo, a favicon, and an app icon
-- [ ] Sign in with Google
+- [ ] Sign in with Google, and with the email address next to the login
 - [ ] Different paces for weekdays and weekends
 - [ ] Hide titles you have already finished from genre shelves
 

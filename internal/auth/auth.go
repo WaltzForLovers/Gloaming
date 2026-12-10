@@ -51,7 +51,7 @@ func (s *Service) Register(ctx context.Context, username, password, email string
 		return User{}, err
 	}
 	email = normalizeEmail(email)
-	if !validEmail(email) {
+	if email != "" && !validEmail(email) {
 		return User{}, apperr.Validation("Enter an email address.")
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcryptCost)
@@ -328,7 +328,7 @@ func (s *Service) User(ctx context.Context, token string) (User, error) {
 func validate(username, password string) error {
 	n := utf8.RuneCountInString(username)
 	if n < 3 || n > 32 || !onlyNameRunes(username) {
-		return apperr.Validation("Name: 3 to 32 characters, letters, digits, and underscore only.")
+		return apperr.Validation("Login: 3 to 32 characters, letters, digits, and underscore only.")
 	}
 	if utf8.RuneCountInString(password) < 8 {
 		return apperr.Validation("Password: at least 8 characters.")

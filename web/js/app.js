@@ -555,8 +555,11 @@ function readStart() {
 
 function startOptions() {
   const out = [{ value: "", label: "Any time" }, { value: "now", label: "Now" }];
-  for (let m = 17 * 60; m <= 23 * 60 + 30; m += 30) {
-    out.push({ value: String(m), label: clockOf(m) });
+  const now = new Date();
+  const first = Math.ceil((now.getHours() * 60 + now.getMinutes() + 1) / 30) * 30;
+  for (let step = 0; step < 48; step += 1) {
+    const minutes = (first + step * 30) % 1440;
+    out.push({ value: String(minutes), label: clockOf(minutes), hint: first + step * 30 >= 1440 ? "tomorrow" : "" });
   }
   return out;
 }
@@ -694,17 +697,12 @@ function bindAuth(mode) {
     clearError();
     const username = form.username.value.trim();
     const password = form.password.value;
-    if (mode === "login") {
-      if (!username) {
-        showError("Enter your name or email.");
-        return;
-      }
-      if (!username.includes("@") && !validName(username)) {
-        showError("Name: 3 to 32 characters, letters, digits, and underscore only.");
-        return;
-      }
-    } else if (!validName(username)) {
-      showError("Name: 3 to 32 characters, letters, digits, and underscore only.");
+    if (!username) {
+      showError("Enter your login.");
+      return;
+    }
+    if (!validName(username)) {
+      showError("Login: 3 to 32 characters, letters, digits, and underscore only.");
       return;
     }
     if (Array.from(password).length < 8) {
@@ -715,16 +713,15 @@ function bindAuth(mode) {
       showError("Password: at least one letter and one digit.");
       return;
     }
-    const email = form.email ? form.email.value.trim() : "";
-    if (mode === "register" && (!email.includes("@") || email.length < 6)) {
-      showError("Enter an email address.");
+    if (mode === "register" && form.repeat && form.repeat.value !== password) {
+      showError("The passwords do not match.");
       return;
     }
     const button = form.querySelector("button");
     setBusy(button, true);
     try {
       if (mode === "register") {
-        await api("/api/register", { method: "POST", body: { username, password, email } });
+        await api("/api/register", { method: "POST", body: { username, password } });
       }
       await api("/api/login", { method: "POST", body: { username, password } });
       location.href = "queue.html";
@@ -1197,8 +1194,8 @@ function bindProfile(user) {
     const days = summary.year.filter((d) => d.minutes > 0).length;
     const total = summary.year.reduce((sum, d) => sum + d.minutes, 0);
     document.querySelector(".heat-note").textContent = days
-      ? days + " " + plural(days, "evening", "evenings") + " with something on · " + formatMinutes(total) + " in a year · longest streak " + summary.bestStreak + " " + plural(summary.bestStreak, "day", "days")
-      : "Each square is a day. Mark episodes as watched and the evenings light up.";
+      ? days + " " + plural(days, "day", "days") + " with something on · " + formatMinutes(total) + " in a year · longest streak " + summary.bestStreak + " " + plural(summary.bestStreak, "day", "days")
+      : "Each square is a day. Mark episodes as watched and the days light up.";
   }
 
   async function loadProfile() {
@@ -1951,11 +1948,12 @@ function bindQueue() {
   let evening = null;
   let extras = [];
   let windowMinutes = 0;
-  let planView = "tonight";
+  let planView = "today";
   let marked = false;
   const startPicker = dropdown({
     kind: "select",
     className: "start-picker",
+    placeholder: "Any time",
     value: readStart(),
     items: startOptions(),
     onSelect: (value) => {
@@ -1981,12 +1979,12 @@ function bindQueue() {
     const free = readFree(form);
     if (free > 0 && minutes > 0) {
       const ratio = minutes / free;
-      if (ratio < 0.5) text += " · shorter than one evening like this";
+      if (ratio < 0.5) text += " · shorter than one sitting like this";
       else {
-        const evenings = Math.max(1, Math.round(ratio));
-        text += evenings === 1
-          ? " · about one evening like this"
-          : " · about " + evenings + " evenings like this";
+        const sittings = Math.max(1, Math.round(ratio));
+        text += sittings === 1
+          ? " · about one sitting like this"
+          : " · about " + sittings + " sittings like this";
       }
     }
     return text;
@@ -2247,7 +2245,7 @@ function bindQueue() {
 
   function paintDailyHint() {
     rhythmForm.querySelector(".rhythm-hint").textContent = dailyMinutes > 0
-      ? formatMinutes(dailyMinutes) + " a day · Tonight starts from this"
+      ? formatMinutes(dailyMinutes) + " a day · Free time starts from this"
       : "How long you usually watch. Sets the finish dates and the week plan.";
   }
 
@@ -2466,7 +2464,7 @@ function bindQueue() {
     const done = plan.querySelector(".plan-done");
     done.hidden = all.length === 0;
     done.disabled = marked;
-    done.textContent = marked ? "Marked as watched" : "Mark tonight as watched";
+    done.textContent = marked ? "Marked as watched" : "Mark as watched";
     if (!marked) plan.querySelector(".plan-note").textContent = all.length ? all.length + " " + plural(all.length, "episode", "episodes") + " · " + formatMinutes(spent) : "";
   }
 
@@ -2602,7 +2600,7 @@ function bindQueue() {
       marked = true;
       setBusy(button, false);
       paintEvening(false);
-      plan.querySelector(".plan-note").textContent = "Marked " + all.length + " " + plural(all.length, "episode", "episodes") + ". Good evening.";
+      plan.querySelector(".plan-note").textContent = "Marked " + all.length + " " + plural(all.length, "episode", "episodes") + ". Enjoy.";
       await reload();
     } catch (err) {
       setBusy(button, false);
@@ -3130,23 +3128,50 @@ function bindTitle() {
       block.append(bar);
       episodes.forEach((episode, index) => {
         const row = document.createElement("div");
-        row.className = "episode";
+        row.className = "episode" + (episode.watched ? " is-watched" : "");
+        const check = document.createElement("button");
+        check.type = "button";
+        check.className = "ep-check";
+        check.setAttribute("role", "checkbox");
+        check.setAttribute("aria-checked", String(Boolean(episode.watched)));
+        check.setAttribute("aria-label", (episode.watched ? "Unmark " : "Mark ") + "episode " + episode.number + " as watched");
+        check.title = episode.watched ? "Watched · click to unmark" : "Mark as watched";
+        check.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>';
+        const num = document.createElement("span");
+        num.className = "ep-num";
+        num.textContent = String(episode.number);
         const name = document.createElement("span");
-        name.className = "name" + (episode.watched ? " watched" : "");
-        name.textContent = episode.number + ". " + (episode.name || "Episode") + (episode.runtime ? " · " + episode.runtime + " min" : "");
-        const mark = document.createElement("button");
-        mark.className = "ghost";
-        mark.type = "button";
-        mark.textContent = episode.watched ? "Watched" : "Not watched";
-        mark.addEventListener("click", async () => {
+        name.className = "ep-name";
+        name.textContent = episode.name || "Episode " + episode.number;
+        const minutes = document.createElement("span");
+        minutes.className = "ep-min";
+        minutes.textContent = episode.runtime ? episode.runtime + " min" : "";
+        const toggle = async () => {
+          if (row.classList.contains("is-saving")) return;
           clearError();
+          const next = !episode.watched;
+          row.classList.add("is-saving");
+          row.classList.toggle("is-watched", next);
+          check.setAttribute("aria-checked", String(next));
           try {
-            await api("/api/episodes/" + episode.id, { method: "POST", body: { watched: !episode.watched } });
+            await api("/api/episodes/" + episode.id, { method: "POST", body: { watched: next } });
             await load();
           } catch (err) {
+            row.classList.remove("is-saving");
+            row.classList.toggle("is-watched", !next);
+            check.setAttribute("aria-checked", String(!next));
             if (!gone(err)) showError(err.message);
           }
+        };
+        check.addEventListener("click", (event) => {
+          event.stopPropagation();
+          toggle();
         });
+        row.addEventListener("click", (event) => {
+          if (event.target.closest(".up-to")) return;
+          toggle();
+        });
+        row.append(check, num, name);
         const before = episodes.slice(0, index + 1);
         if (index > 0 && before.some((item) => !item.watched)) {
           const upTo = document.createElement("button");
@@ -3154,10 +3179,9 @@ function bindTitle() {
           upTo.type = "button";
           upTo.textContent = "Watched up to here";
           upTo.addEventListener("click", () => markMany(upTo, before.map((item) => item.id), true));
-          row.append(name, upTo, mark);
-        } else {
-          row.append(name, mark);
+          row.append(upTo);
         }
+        row.append(minutes);
         block.append(row);
       });
       seasons.append(block);

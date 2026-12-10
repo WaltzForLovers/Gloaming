@@ -656,6 +656,7 @@ input:focus { outline: none; border-color: var(--accent); }
 .primary.is-loading { opacity: 0.55; pointer-events: none; }
 
 .auth-card .primary { width: 100%; margin-top: 4px; }
+.auth-hint { margin: -8px 0 14px; color: var(--faint); font-size: 12px; }
 
 .switch { margin: 16px 0 0; color: var(--muted); }
 
@@ -1386,9 +1387,43 @@ body[data-page="search"] .filters { margin-top: 18px; }
 .episode:hover .up-to, .episode .up-to:focus-visible { opacity: 1; }
 .episode .up-to:hover { color: var(--accent); }
 @media (hover: none) { .episode .up-to { opacity: 1; } }
-.episode { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
-.episode .name { flex: 1; }
-.episode .watched { color: var(--muted); text-decoration: line-through; }
+.episode {
+  display: grid;
+  grid-template-columns: 26px 28px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  margin: 0 -10px;
+  padding: 10px 10px;
+  border-top: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background var(--fast) var(--ease);
+}
+.episode:hover { background: rgba(255, 255, 255, 0.03); }
+.ep-check {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: transparent;
+  border: 1.5px solid #555a64;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease), transform 120ms var(--ease);
+}
+.ep-check svg { width: 14px; height: 14px; fill: none; stroke: var(--ink); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transform: scale(0.6); transition: opacity var(--fast) var(--ease), transform var(--fast) var(--ease); }
+.episode:hover .ep-check { border-color: var(--accent); }
+.episode:hover .ep-check svg { opacity: 0.35; transform: scale(1); stroke: var(--accent); }
+.ep-check:active { transform: scale(0.9); }
+.episode.is-watched .ep-check { background: var(--full); border-color: var(--full); }
+.episode.is-watched .ep-check svg { opacity: 1; transform: scale(1); stroke: var(--ink); }
+.ep-num { color: var(--faint); font-size: 13px; font-variant-numeric: tabular-nums; text-align: right; }
+.ep-name { min-width: 0; color: var(--text); font-size: 15px; line-height: 1.35; transition: color var(--fast) var(--ease); }
+.ep-min { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.episode.is-watched .ep-name { color: var(--faint); }
+.episode.is-watched .ep-min { color: var(--faint); }
+.episode.is-saving { pointer-events: none; }
 
 @media (max-width: 640px) {
   .hero { grid-template-columns: 1fr; padding: 22px 20px 22px; }
