@@ -74,6 +74,7 @@ func New(authSvc *auth.Service, catalogSvc *catalog.Service, queueSvc *queue.Ser
 	mux.HandleFunc("PATCH /api/queue/{id}", s.moveQueue)
 	mux.HandleFunc("DELETE /api/queue/{id}", s.deleteQueue)
 	mux.HandleFunc("POST /api/plan", s.plan)
+	mux.HandleFunc("GET /api/week", s.week)
 	mux.HandleFunc("PATCH /api/rhythm", s.setRhythm)
 	mux.HandleFunc("POST /api/episodes/watched", s.setWatchedMany)
 	mux.HandleFunc("POST /api/episodes/{id}", s.setWatched)
@@ -362,12 +363,13 @@ func (s *server) setWatchedMany(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		IDs     []int64 `json:"ids"`
 		Watched bool    `json:"watched"`
+		Sitting bool    `json:"sitting"`
 	}
 	if err := readJSON(w, r, &body); err != nil {
 		s.writeErr(w, err)
 		return
 	}
-	if err := s.catalog.SetWatchedMany(r.Context(), user.ID, body.IDs, body.Watched); err != nil {
+	if err := s.catalog.SetWatchedAs(r.Context(), user.ID, body.IDs, body.Watched, !body.Sitting); err != nil {
 		s.writeErr(w, err)
 		return
 	}
@@ -600,11 +602,17 @@ func (s *server) plan(w http.ResponseWriter, r *http.Request) {
 			"minutes":  line.Minutes,
 		})
 	}
+	evening, err := plan.Tonight(slotsOf(items), free)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"lines":        lines,
 		"spentMinutes": result.SpentMinutes,
 		"leftMinutes":  result.LeftMinutes,
 		"queueMinutes": result.QueueMinutes,
+		"evening":      eveningJSON(evening),
 	})
 }
 

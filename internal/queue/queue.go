@@ -27,6 +27,7 @@ type Item struct {
 	Poster            string
 	SeasonPoster      string
 	Next              storage.NextEpisode
+	Unwatched         []storage.NextEpisode
 }
 
 type Service struct {
@@ -192,5 +193,6 @@ func itemFrom(row storage.QueueRow) Item {
 		Poster:            row.Title.Poster,
 		SeasonPoster:      row.SeasonPoster,
 		Next:              row.Next,
+		Unwatched:         row.Unwatched,
 	}
 }

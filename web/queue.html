@@ -34,31 +34,61 @@
       <p class="rhythm-line"></p>
       <p class="letter" hidden></p>
       <div class="tune">
-        <div class="tune-group">
-          <span class="tune-cap">Every day</span>
-          <form class="rhythm">
-            <label>Minutes a day<input name="daily" inputmode="numeric" placeholder="40" autocomplete="off"></label>
-          </form>
-        </div>
-        <span class="tune-rule" aria-hidden="true"></span>
-        <div class="tune-group">
-          <span class="tune-cap">Tonight</span>
-          <form class="time">
-            <label>Hours<input name="hours" inputmode="numeric" value="1"></label>
-            <label>Minutes<input name="minutes" inputmode="numeric" value="30"></label>
+        <form class="time">
+          <div class="tune-row">
+            <div class="tune-group">
+              <span class="tune-cap">Tonight I have</span>
+              <div class="duration">
+                <label>Hours<input name="hours" inputmode="numeric" value="1" autocomplete="off"></label>
+                <label>Minutes<input name="minutes" inputmode="numeric" value="30" autocomplete="off"></label>
+              </div>
+            </div>
+            <div class="tune-group tune-start">
+              <span class="tune-cap">Starting</span>
+              <div class="start-slot"></div>
+            </div>
             <button class="primary" type="submit">Build plan</button>
-          </form>
-        </div>
+          </div>
+          <div class="presets" role="group" aria-label="Quick windows">
+            <button class="preset" type="button" data-minutes="30">30 min</button>
+            <button class="preset" type="button" data-minutes="60">1 hr</button>
+            <button class="preset" type="button" data-minutes="90">1.5 hr</button>
+            <button class="preset" type="button" data-minutes="120">2 hr</button>
+            <button class="preset" type="button" data-minutes="180">3 hr</button>
+          </div>
+        </form>
+        <form class="rhythm">
+          <span class="rhythm-cap">Every day</span>
+          <label class="mini">Hours<input name="dh" inputmode="numeric" placeholder="0" autocomplete="off"></label>
+          <label class="mini">Minutes<input name="dm" inputmode="numeric" placeholder="0" autocomplete="off"></label>
+          <span class="rhythm-hint"></span>
+        </form>
       </div>
       <div class="alert"><div><p></p></div></div>
       <section class="plan">
         <div class="plan-inner">
-          <div class="timebar">
-            <div class="timebar-track"></div>
+          <div class="plan-head">
+            <div class="plan-tabs" role="tablist" aria-label="Plan">
+              <button class="plan-tab is-active" type="button" role="tab" aria-selected="true" data-view="tonight">Tonight</button>
+              <button class="plan-tab" type="button" role="tab" aria-selected="false" data-view="week">This week</button>
+            </div>
+            <p class="plan-total"></p>
           </div>
-          <p class="plan-total"></p>
-          <div class="plan-lines"></div>
-          <p class="plan-note"></p>
+          <div class="plan-view" data-view="tonight">
+            <div class="timebar">
+              <div class="timebar-track"></div>
+            </div>
+            <ol class="plan-lines"></ol>
+            <div class="plan-hints"></div>
+            <div class="plan-actions">
+              <button class="ghost plan-done" type="button">Mark tonight as watched</button>
+              <span class="plan-note"></span>
+            </div>
+          </div>
+          <div class="plan-view" data-view="week" hidden>
+            <ol class="week"></ol>
+            <p class="week-note"></p>
+          </div>
         </div>
       </section>
       <h2 class="section-title">Up next</h2>
