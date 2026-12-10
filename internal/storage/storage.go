@@ -1380,6 +1380,33 @@ ORDER BY g.position, t.id`, userID)
 	return out, rows.Err()
 }
 
+func (db *DB) TitlesByGenre(ctx context.Context, userID int64, genre string, limit int) ([]Title, error) {
+	rows, err := db.sql.QueryContext(ctx, `
+SELECT t.id, t.external_id, t.source, t.name, t.year, t.episode_count, t.average_minutes, t.poster, t.genres, t.rating
+FROM titles t
+WHERE $2 = ANY(string_to_array(t.genres, ','))
+  AND t.poster <> ''
+  AND (t.owner_id IS NULL OR t.owner_id = $1)
+  AND t.id NOT IN (SELECT s.title_id FROM queue_items q JOIN seasons s ON s.id = q.season_id WHERE q.user_id = $1)
+ORDER BY t.rating DESC, t.year DESC, t.id
+LIMIT $3`, userID, genre, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Title
+	for rows.Next() {
+		var title Title
+		var genres string
+		if err := rows.Scan(&title.ID, &title.ExternalID, &title.Source, &title.Name, &title.Year, &title.EpisodeCount, &title.AverageMinutes, &title.Poster, &genres, &title.Rating); err != nil {
+			return nil, err
+		}
+		title.Genres = splitGenres(genres)
+		out = append(out, title)
+	}
+	return out, rows.Err()
+}
+
 func isUnique(err error) bool {
 	return uniqueConstraint(err) != ""
 }

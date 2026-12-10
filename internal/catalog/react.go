@@ -117,6 +117,36 @@ func (s *Service) Suggestions(ctx context.Context, userID int64) ([]Card, error)
 	return cards, nil
 }
 
+func (s *Service) GenrePicks(ctx context.Context, userID int64, genre string, limit int) ([]Card, error) {
+	titles, err := s.db.TitlesByGenre(ctx, userID, genre, limit*2)
+	if err != nil {
+		return nil, err
+	}
+	var anime, other []Card
+	for _, title := range titles {
+		card := cardFrom(title)
+		card.Genres = title.Genres
+		card.Reason = "Top rated in " + genre
+		if title.Source == "anilist" {
+			anime = append(anime, card)
+		} else {
+			other = append(other, card)
+		}
+	}
+	cards := make([]Card, 0, limit)
+	for len(cards) < limit && (len(anime) > 0 || len(other) > 0) {
+		for i := 0; i < 2 && len(other) > 0 && len(cards) < limit; i++ {
+			cards = append(cards, other[0])
+			other = other[1:]
+		}
+		if len(anime) > 0 && len(cards) < limit {
+			cards = append(cards, anime[0])
+			anime = anime[1:]
+		}
+	}
+	return cards, nil
+}
+
 func (s *Service) Letter(ctx context.Context, userID int64) (string, error) {
 	return s.db.Letter(ctx, userID, follow.LetterThursday)
 }

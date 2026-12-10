@@ -835,6 +835,8 @@ a.primary:hover { text-decoration: none; }
 .filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
 .pick-genres { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
 .pick-genres[hidden] { display: none; }
+.pick-list { transition: opacity var(--fast) var(--ease); }
+.pick-list.is-loading { opacity: 0.45; }
 .filter {
   background: transparent;
   border: 1px solid var(--line);

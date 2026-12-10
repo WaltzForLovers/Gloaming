@@ -59,6 +59,7 @@ func New(authSvc *auth.Service, catalogSvc *catalog.Service, queueSvc *queue.Ser
 	mux.HandleFunc("POST /api/titles", s.createTitle)
 	mux.HandleFunc("GET /api/titles/{id}", s.getTitle)
 	mux.HandleFunc("GET /api/queue", s.listQueue)
+	mux.HandleFunc("GET /api/picks", s.genrePicks)
 	mux.HandleFunc("POST /api/queue", s.addQueue)
 	mux.HandleFunc("PATCH /api/queue/{id}", s.moveQueue)
 	mux.HandleFunc("DELETE /api/queue/{id}", s.deleteQueue)
@@ -356,6 +357,25 @@ func (s *server) setWatchedMany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) genrePicks(w http.ResponseWriter, r *http.Request) {
+	user, err := s.currentUser(r)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	genre := strings.TrimSpace(r.URL.Query().Get("genre"))
+	if genre == "" || len(genre) > 80 {
+		s.writeErr(w, apperr.Validation("Pick a genre."))
+		return
+	}
+	cards, err := s.catalog.GenrePicks(r.Context(), user.ID, genre, follow.PickLimit)
+	if err != nil {
+		s.writeErr(w, apperr.Internal(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"genre": genre, "picks": cardsJSON(cards)})
 }
 
 func (s *server) listQueue(w http.ResponseWriter, r *http.Request) {

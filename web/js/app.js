@@ -146,22 +146,54 @@ function rememberPickGenre(genre) {
   }
 }
 
-function topGenres(cards, limit) {
-  const counts = new Map();
-  cards.forEach((card) => (card.genres || []).forEach((genre) => {
-    if (genre) counts.set(genre, (counts.get(genre) || 0) + 1);
-  }));
-  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, limit).map(([genre]) => genre);
+const pickGenres = ["Drama", "Comedy", "Action", "Adventure", "Crime", "Mystery", "Thriller", "Romance", "Fantasy", "Science-Fiction", "Horror", "Anime"];
+const genreCache = new Map();
+
+function loadGenre(genre) {
+  if (!genreCache.has(genre)) {
+    genreCache.set(genre, api("/api/picks?genre=" + encodeURIComponent(genre))
+      .then((data) => data.picks || [])
+      .catch((err) => {
+        genreCache.delete(genre);
+        throw err;
+      }));
+  }
+  return genreCache.get(genre);
 }
 
 function paintPicks(list, cards) {
   const every = cards || [];
   const size = 6;
   const more = list.parentElement && list.parentElement.querySelector(".pick-more");
-  const genres = topGenres(every, 8);
+  const genres = pickGenres;
   let genre = readPickGenre();
   if (!genres.includes(genre)) genre = "";
-  let all = genre ? every.filter((card) => (card.genres || []).includes(genre)) : every;
+  let all = every;
+  let token = 0;
+  const choose = (name, keepPage) => {
+    genre = name;
+    rememberPickGenre(genre);
+    if (!keepPage) start = 0;
+    paintChips();
+    const mine = ++token;
+    if (!genre) {
+      all = every;
+      draw();
+      return;
+    }
+    list.classList.add("is-loading");
+    loadGenre(genre).then((found) => {
+      if (mine !== token) return;
+      list.classList.remove("is-loading");
+      all = found;
+      if (start >= all.length) start = 0;
+      draw();
+    }).catch((err) => {
+      if (mine !== token) return;
+      list.classList.remove("is-loading");
+      if (!gone(err)) showError(err.message);
+    });
+  };
   let start = readPickPage();
   if (start < 0 || start >= all.length || start % size !== 0) start = 0;
   let chips = list.parentElement && list.parentElement.querySelector(".pick-genres");
@@ -180,14 +212,7 @@ function paintPicks(list, cards) {
       chip.className = "filter";
       chip.textContent = name || "All";
       chip.setAttribute("aria-pressed", String(name === genre));
-      chip.onclick = () => {
-        genre = name;
-        rememberPickGenre(genre);
-        all = genre ? every.filter((card) => (card.genres || []).includes(genre)) : every;
-        start = 0;
-        paintChips();
-        draw();
-      };
+      chip.onclick = () => choose(name, false);
       chips.append(chip);
     });
   };
@@ -223,8 +248,13 @@ function paintPicks(list, cards) {
       draw();
     };
   }
+  if (genre) {
+    if ((list.dataset.pickSig || "").startsWith(genre + "|") && list.children.length) return;
+    choose(genre, true);
+    return;
+  }
   const shown = all.slice(start, start + size);
-  const signature = genre + "|" + start + ":" + shown.map((card) => card.titleId || card.id).join(",");
+  const signature = "|" + start + ":" + shown.map((card) => card.titleId || card.id).join(",");
   if (list.dataset.pickSig === signature && list.children.length) return;
   paintChips();
   draw();
@@ -565,7 +595,7 @@ function bindSearch() {
 
   function paintDiscover(cards) {
     paintPicks(discoverList, cards);
-    discover.hidden = discoverList.children.length === 0 || Array.from(form.q.value.trim()).length >= 2;
+    discover.hidden = (cards || []).length === 0 || Array.from(form.q.value.trim()).length >= 2;
   }
 
   const tries = document.querySelector(".tries");
