@@ -1,19 +1,366 @@
+<div align="center">
+
 # Gloaming
 
-A local service: a queue of planned watches and a plan for the free time you have.
+**A watch queue that knows how long it takes.**
 
-This is part one. One program serves the pages and the JSON API. The pages, errors, and letters are in English. A title, a synopsis, and episode names stay in the language the catalog sent.
+Line up the series, seasons, anime, and films you mean to watch, see exactly when you will finish them,
+and plan tonight episode by episode.
+
+[![test](https://github.com/WaltzForLovers/Gloaming/actions/workflows/test.yml/badge.svg)](https://github.com/WaltzForLovers/Gloaming/actions/workflows/test.yml)
+![Go](https://img.shields.io/badge/Go-1.25-00ADD8?logo=go&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
+![Redis](https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white)
+![Kafka](https://img.shields.io/badge/Kafka-3.8-231F20?logo=apachekafka&logoColor=white)
+![Vanilla JS](https://img.shields.io/badge/frontend-vanilla%20JS-F7DF1E?logo=javascript&logoColor=black)
+
+<img src="docs/screenshots/queue.jpg" alt="The queue with tonight's plan" width="760">
+
+</div>
+
+---
+
+## Contents
+
+- [Why Gloaming](#why-gloaming)
+- [Features](#features)
+- [Screenshots](#screenshots)
+- [How it works](#how-it-works)
+- [Tech stack](#tech-stack)
+- [Getting started](#getting-started)
+- [Configuration](#configuration)
+- [API](#api)
+- [Project layout](#project-layout)
+- [Roadmap](#roadmap)
+- [Data sources](#data-sources)
+
+## Why Gloaming
+
+Most watchlists answer *what* you want to watch. Gloaming answers *when*.
+
+Every title in the queue carries its real runtime, episode by episode. Tell Gloaming how long you
+usually watch, and it shows the day the current season ends and the day the whole queue ends. Tell it
+how much time you have tonight, and it lays out the evening: which episodes, in what order, and at what
+time each one starts.
+
+## Features
+
+### Queue and finish dates
+
+- **One queue for everything.** Series are queued by season, films and anime seasons as single titles.
+  Add one season or the whole series in order.
+- **Real time left.** Each row shows the time and episodes left, a progress bar for the season, and the
+  next episode with a one-click **Watched**.
+- **Finish dates.** At your daily pace, the header shows when the current season ends and when the
+  whole queue ends.
+- **Reorder freely.** Drag rows, or use the row menu: *Move up, Move down, Move to top, Move to bottom,
+  Mark season watched, Remove*. Removing can be undone.
+
+### Tonight's plan
+
+- **Hours and minutes, not arithmetic.** Enter tonight's window in hours and minutes or pick a preset:
+  30 min, 1 hr, 1.5 hr, 2 hr, 3 hr. Tonight starts from your daily pace.
+- **Episode by episode.** The plan lists every episode with its start time, for example
+  *9:00 PM → 10:41 PM*, and a bar split per episode.
+- **Smart hints.** If the next episode does not fit, Gloaming says how much longer you would need and
+  offers *Stay 21 min longer*. If time is left, it offers a short episode from later in the queue
+  without breaking its order.
+- **One tap after the evening.** *Mark tonight as watched* marks every planned episode, and they count
+  in your stats as real watching.
+- **This week.** The queue laid out day by day at your daily pace. An episode never splits across
+  days; a long one gets a day to itself.
+
+### Search and catalog
+
+- **Three catalogs at once.** Series from TVMaze, films from Wikidata, anime from AniList, merged into
+  one list without duplicates.
+- **Filter and sort.** Narrow results by genre and sort by relevance, rating, newest, or shortest.
+- **Title pages.** Synopsis, a poster for every season, and a season picker that opens on the first
+  season you have not finished. Mark single episodes, *Watched up to here*, or a whole season.
+- **Your own cards.** If the catalog has no match, save your own title with year, episode count, and
+  minutes per episode.
+
+### Recommendations
+
+- **For you.** Picks ranked by the genres they share with your queue, each with a reason such as
+  *Like "Tokyo Ghoul"*. Page through 48 picks.
+- **Browse by genre.** Drama, Comedy, Action, Crime, Anime and more, each pulling the most popular
+  films from Wikidata, anime from AniList, and series from the catalog, interleaved.
+- **Random starters.** The search page suggests four fresh titles on every visit.
+
+### Profile and stats
+
+| Tab | What you see |
+| --- | --- |
+| **Overview** | This week against your plan, streak of days in a row, total watched, finished seasons and films, a watching-time chart for 7 days, 30 days, or 12 weeks, and a forecast from your real pace next to the plan. |
+| **Activity** | A year heatmap of your evenings and recent episodes with undo. Episodes from one sitting are grouped. |
+| **Taste** | How your time splits between series, anime, and films, favorite genres, and your most watched titles. |
+| **Shelf** | Every season and film you have finished. |
+
+Seasons marked all at once count as *caught up*, so a single click never inflates one evening.
+
+### Settings and account
+
+- **Account.** A display name separate from the login, and an email address for letters. Sign in with
+  either the login or the email.
+- **Password.** Change it with the current password; other devices are signed out.
+- **Sessions.** Every signed-in device, with sign-out for one or all of them.
+- **Your data.** Export the queue and the full watch history as JSON, or delete the account.
+- **Password reset by email**, a welcome letter, and a **Thursday letter** on the day the current
+  season ends.
+
+### Under the hood
+
+- Catalog responses cached in Redis for twelve hours; posters copied to the server.
+- Sign-in, registration, password reset, and search rate-limited through Redis.
+- Watch events published to Kafka; consumers update the pace, the picks, and the letters.
+- Popular genre shelves warmed in the background on start.
+- HTTPS through Caddy, `Secure` session cookies on HTTPS, Prometheus metrics on `/metrics`.
+- Every page also works without Redis and Kafka: the app falls back to in-process work.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/week.jpg" alt="The week plan"><br><sub><b>This week.</b> The queue laid out by day.</sub></td>
+    <td width="50%"><img src="docs/screenshots/search.jpg" alt="Search with genre picks"><br><sub><b>Search.</b> Picks by genre across films, series, and anime.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/title.jpg" alt="Title page with the season picker"><br><sub><b>Title page.</b> Season picker and episode marks.</sub></td>
+    <td><img src="docs/screenshots/profile-overview.jpg" alt="Profile overview"><br><sub><b>Profile.</b> The week, the streak, and the forecast.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/profile-activity.jpg" alt="Activity heatmap"><br><sub><b>Activity.</b> A year of evenings and recent episodes.</sub></td>
+    <td><img src="docs/screenshots/profile-taste.jpg" alt="Taste tab"><br><sub><b>Taste.</b> Series, anime, and films; genres; most watched.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/settings.jpg" alt="Settings"><br><sub><b>Settings.</b> Account, password, sessions, data.</sub></td>
+    <td align="center"><img src="docs/screenshots/mobile.jpg" alt="Gloaming on a phone" width="260"><br><sub><b>On a phone.</b> Every page adapts.</sub></td>
+  </tr>
+</table>
+
+## How it works
+
+```mermaid
+flowchart LR
+    browser["Browser<br/>vanilla JS pages"] -->|JSON API| app["Gloaming<br/>Go server"]
+    caddy["Caddy<br/>HTTPS :8443"] --> app
+    app --> pg[("PostgreSQL<br/>accounts, queue,<br/>episodes, history")]
+    app <--> redis[("Redis<br/>cache, rate limits")]
+    app -->|watch events| kafka[["Kafka"]]
+    kafka -->|pace, picks, letters| app
+    app -->|search, details| tvmaze["TVMaze<br/>series"]
+    app --> wikidata["Wikidata<br/>films"]
+    app --> anilist["AniList<br/>anime"]
+    app -->|SMTP| mail["Mail<br/>Mailpit in dev"]
+    prom["Prometheus"] -->|/metrics| app
+```
+
+One Go binary serves the pages and the JSON API; the `web/` folder is embedded into it. Search asks
+the three catalogs in parallel and stores what it finds, so a title page opens from the database.
+Episodes of a large series are assembled in the background and fill in on their own.
+
+The plan is computed in `internal/plan`: it walks the queue in order, never splits an episode, and
+never pulls a later title forward on its own. Stats are computed in `internal/stats` from dated watch
+marks, in the viewer's time zone.
+
+## Tech stack
+
+| Layer | Choice |
+| --- | --- |
+| Server | Go 1.25, standard `net/http`, no framework |
+| Database | PostgreSQL 16 through `pgx` |
+| Cache and rate limits | Redis 7 |
+| Events | Kafka 3.8 through `kafka-go` |
+| Frontend | Plain HTML, CSS, and JavaScript, embedded into the binary |
+| Passwords | bcrypt |
+| Proxy and TLS | Caddy 2 |
+| Mail in development | Mailpit |
+| Metrics | Prometheus |
+| CI | GitHub Actions, `go test ./...` |
+
+## Getting started
+
+### Quick start
+
+You need Go 1.25 and a running PostgreSQL. Redis, Kafka, and mail are optional.
 
 ```bash
-go test ./...
+git clone https://github.com/WaltzForLovers/Gloaming.git
+cd Gloaming
 go run ./cmd/queue
 ```
 
-Open http://127.0.0.1:8080. The root path leads to the queue. Search reads series from TVMaze, films from Wikidata, and anime from AniList. AniList lists each anime season and film as its own title, matches English or romaji names only, and is left out when TVMaze already has the same name from the same year. A series is queued by season, and the title page can add every season in order, skipping seasons already in the queue. Search waits longer for a film when the series list comes back first, and looks films up in Russian and English. A title page shows the synopsis and each season's poster. Search can narrow the hits already on the page by genre. The plan counts only the episodes still left to watch. Minutes per day, above that plan, show when the current season ends and when the whole queue ends. If the catalog has no match, the search page saves your own card: year, episode count, and minutes per episode. A film is one episode. That card stays on your account. Successful catalog responses are cached in Redis for twelve hours. A series whose episode list is still loading is marked assembling and filled in afterwards. Marking an episode publishes a Kafka event. Separate consumers store the pace, a Thursday letter when the current season ends that day, and refresh the picks. The picks also refresh whenever the queue changes. They favour titles that share more genres with the queue, then those with a poster and a higher TVMaze rating, skip spin-offs and namesakes of queued titles, and say which queued title each one resembles. Posters are copied onto this server and served from `/posters/`. Registration asks for an email address. An existing account can save one later on the queue page. A welcome letter and a password-reset link go out by SMTP, and the Thursday letter is sent to that address. The session cookie is marked Secure only on HTTPS. Caddy serves that HTTPS on port 8443 with its local certificate. Port 8088 stays plain HTTP, and so does the app on 8080. Login, registration, password reset, and search are rate-limited when Redis is up. `GET /metrics` exposes request counts for Prometheus.
+Open <http://127.0.0.1:8080> and create an account. On first launch the app creates the `gloaming`
+database at `postgres://127.0.0.1/gloaming?sslmode=disable` when it can.
 
-PostgreSQL has to be running. The default address is `postgres://127.0.0.1/gloaming?sslmode=disable`. The program creates the `gloaming` database on first launch when it can. `GLOAMING_DSN` overrides the address. `SLATE_ADDR` still sets the listen address, and `SLATE_CATALOG` still sets the series catalog. `GLOAMING_ANILIST` sets the AniList address, and `off` turns anime search off. `GLOAMING_REDIS` defaults to `redis://127.0.0.1:6379/0`. Set it to `off` to run without the cache. `GLOAMING_KAFKA` defaults to `127.0.0.1:9092`. Set it to `off` to keep the catalog worker inside the process. `GLOAMING_POSTERS` is the directory for copied posters and defaults to `posters`. `GLOAMING_SMTP` defaults to `127.0.0.1:1025`; set it to `off` to skip mail. `GLOAMING_MAIL_FROM` defaults to `gloaming@localhost`. `GLOAMING_PUBLIC_URL` is the link written into reset mail and defaults to `http://127.0.0.1:8080`. `GLOAMING_SECURE=1` forces the Secure cookie even on plain HTTP.
+### The full stack
+
+`docker-compose.yml` brings up PostgreSQL, Redis, Kafka, Mailpit, Caddy, and Prometheus.
 
 ```bash
 docker compose up -d
 GLOAMING_DSN=postgres://gloaming:gloaming@127.0.0.1:5432/gloaming?sslmode=disable go run ./cmd/queue
 ```
+
+| Service | Address |
+| --- | --- |
+| Gloaming | <http://127.0.0.1:8080> |
+| Gloaming over HTTPS (Caddy) | <https://localhost:8443> |
+| Gloaming over HTTP (Caddy) | <http://127.0.0.1:8088> |
+| Mailpit inbox | <http://127.0.0.1:8025> |
+| Prometheus | <http://127.0.0.1:9090> |
+
+### Tests
+
+```bash
+go test ./...
+```
+
+The storage tests create a throwaway database next to the default one. `GLOAMING_TEST_DSN` points them
+elsewhere.
+
+## Configuration
+
+Everything is set through environment variables. All of them are optional.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `SLATE_ADDR` | `127.0.0.1:8080` | Address the server listens on |
+| `GLOAMING_DSN` | `postgres://127.0.0.1/gloaming?sslmode=disable` | PostgreSQL connection |
+| `SLATE_CATALOG` | `https://api.tvmaze.com` | Series catalog |
+| `GLOAMING_ANILIST` | `https://graphql.anilist.co` | Anime catalog; `off` turns anime off |
+| `GLOAMING_REDIS` | `redis://127.0.0.1:6379/0` | Cache and rate limits; `off` runs without them |
+| `GLOAMING_KAFKA` | `127.0.0.1:9092` | Event bus; `off` keeps the workers in the process |
+| `GLOAMING_SMTP` | `127.0.0.1:1025` | Mail server; `off` skips mail |
+| `GLOAMING_MAIL_FROM` | `gloaming@localhost` | Sender address |
+| `GLOAMING_PUBLIC_URL` | `http://127.0.0.1:8080` | Base URL written into password-reset links |
+| `GLOAMING_POSTERS` | `posters` | Folder for copied posters |
+| `GLOAMING_SEED` | on | `off` skips warming genre shelves and loading popular series on start |
+| `GLOAMING_SECURE` | off | `1` marks the session cookie `Secure` even on plain HTTP |
+| `GLOAMING_TEST_DSN` | | Database for the storage tests |
+
+## API
+
+Every endpoint speaks JSON and uses the session cookie set by `/api/login`. Errors come back as
+`{"error": {"code": "...", "message": "..."}}`.
+
+<details>
+<summary><b>Accounts</b></summary>
+
+| Method | Path | Does |
+| --- | --- | --- |
+| `POST` | `/api/register` | Create an account |
+| `POST` | `/api/login` | Sign in with the login or the email |
+| `POST` | `/api/logout` | Sign out of this device |
+| `POST` | `/api/password/forgot` | Mail a reset link |
+| `POST` | `/api/password/reset` | Set a new password from the link |
+| `POST` | `/api/password/change` | Change the password |
+| `GET` | `/api/me` | The signed-in account |
+| `PATCH` | `/api/me` | Save the email address |
+| `DELETE` | `/api/me` | Delete the account |
+| `GET` | `/api/profile` | Login, display name, email, sign-up date |
+| `PATCH` | `/api/profile/name` | Change the display name |
+| `GET` | `/api/sessions` | Signed-in devices |
+| `DELETE` | `/api/sessions` | Sign out of every other device |
+| `DELETE` | `/api/sessions/{key}` | Sign out of one device |
+| `GET` | `/api/export` | Download the queue and history as JSON |
+
+</details>
+
+<details>
+<summary><b>Catalog</b></summary>
+
+| Method | Path | Does |
+| --- | --- | --- |
+| `GET` | `/api/titles?q=` | Search series, films, and anime |
+| `POST` | `/api/titles` | Save your own title |
+| `GET` | `/api/titles/{id}` | A title with seasons and episodes |
+| `GET` | `/api/picks?genre=` | Popular titles in a genre |
+| `POST` | `/api/episodes/{id}` | Mark one episode |
+| `POST` | `/api/episodes/watched` | Mark several episodes; `sitting: true` counts them as an evening |
+
+</details>
+
+<details>
+<summary><b>Queue and plan</b></summary>
+
+| Method | Path | Does |
+| --- | --- | --- |
+| `GET` | `/api/queue` | The queue, finish dates, and picks |
+| `POST` | `/api/queue` | Add a season, a title, or a whole series |
+| `PATCH` | `/api/queue/{id}` | Move a row up or down |
+| `DELETE` | `/api/queue/{id}` | Remove a row |
+| `PATCH` | `/api/rhythm` | Set minutes a day |
+| `POST` | `/api/plan` | Plan a window: episodes, start offsets, hints |
+| `GET` | `/api/week` | The next seven days at the daily pace |
+| `GET` | `/api/stats?tz=` | Profile stats in a time zone |
+| `GET` | `/api/history` | Recent episodes and finished seasons |
+
+</details>
+
+## Project layout
+
+```text
+cmd/queue/          entry point: config, wiring, background jobs
+internal/
+  apperr/           error codes and the messages users see
+  auth/             accounts, sessions, passwords, devices
+  catalog/          TVMaze, Wikidata, and AniList clients; search, genres, assembly
+  events/           Kafka topics and messages
+  follow/           recommendations and the Thursday letter
+  httpapi/          routes, handlers, cookies, rate limiting
+  limit/            Redis rate limiter
+  mail/             SMTP sender
+  metrics/          Prometheus counters
+  plan/             finish dates, tonight's plan, the week
+  posters/          poster copies served from /posters/
+  queue/            queue order and remaining time
+  stats/            streaks, charts, heatmap, taste, forecast
+  storage/          PostgreSQL schema and queries
+web/                pages, styles, and scripts embedded into the binary
+deploy/             Caddy and Prometheus configuration
+docs/screenshots/   images for this README
+```
+
+## Roadmap
+
+**Shipped**
+
+- [x] Queue by season with finish dates at a daily pace
+- [x] Search across TVMaze, Wikidata, and AniList with genre filters and sorting
+- [x] Tonight's plan episode by episode, with start times and smart hints
+- [x] The week laid out day by day
+- [x] Recommendations, genre shelves, and random starters
+- [x] Profile with stats, heatmap, taste, and shelf
+- [x] Settings: display name, email, password, sessions, export, deletion
+- [x] Sign-in by login or email, password reset by email, the Thursday letter
+
+**Next**
+
+- [ ] Translations, starting with Russian next to English
+- [ ] A logo, a favicon, and an app icon
+- [ ] Sign in with Google
+- [ ] Different paces for weekdays and weekends
+- [ ] Hide titles you have already finished from genre shelves
+
+**Later**
+
+- [ ] Installable app with offline access to the queue
+- [ ] Reminders when a new episode of a queued season airs
+- [ ] Import from Trakt and Letterboxd
+- [ ] Shared queues for watching together
+
+## Data sources
+
+- Series, episodes, and season posters: [TVMaze](https://www.tvmaze.com/api), under
+  [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/).
+- Films: [Wikidata](https://www.wikidata.org/), under CC0, with posters from
+  [Wikipedia](https://www.wikipedia.org/).
+- Anime: [AniList](https://anilist.co/).
+
+Gloaming is not affiliated with any of these services.
+
+---
+
+<div align="center"><sub>© 2026 Gloaming</sub></div>
