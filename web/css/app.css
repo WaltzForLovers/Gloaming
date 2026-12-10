@@ -565,11 +565,17 @@ img.poster { -webkit-user-drag: none; }
   transition: color var(--fast) var(--ease);
 }
 .q-open:hover .hit-name::after { color: var(--accent); }
-.q-progress { display: block; height: 3px; margin-top: 9px; max-width: 220px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.q-progress { display: block; height: 3px; margin-top: 10px; background: var(--line); border-radius: 2px; overflow: hidden; }
 .q-progress span { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
-.q-actions { opacity: 0; transition: opacity var(--fast) var(--ease); }
-.q-item:hover .q-actions, .q-item:focus-within .q-actions { opacity: 1; }
-@media (hover: none) { .q-actions { opacity: 1; } }
+.q-side { display: grid; justify-items: end; align-items: center; min-width: 190px; }
+.q-time, .q-side .q-actions { grid-area: 1 / 1; transition: opacity var(--fast) var(--ease); }
+.q-time { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.15; }
+.q-time-num { color: var(--text); font-size: 20px; font-weight: 600; letter-spacing: -0.02em; white-space: nowrap; }
+.q-time-label { color: var(--faint); font-size: 11px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; }
+.q-side .q-actions { opacity: 0; pointer-events: none; }
+.q-item:hover .q-time, .q-item:focus-within .q-time { opacity: 0; }
+.q-item:hover .q-side .q-actions, .q-item:focus-within .q-side .q-actions { opacity: 1; pointer-events: auto; }
+@media (hover: none) { .q-time { opacity: 0; } .q-side .q-actions { opacity: 1; pointer-events: auto; } }
 .q-item.unknown { opacity: 0.62; }
 .q-item.unknown .hit-name { color: var(--muted); }
 .q-item.lifting {
@@ -854,7 +860,8 @@ body[data-page="search"] .filters { margin-top: 18px; }
   .poster-lg { width: 96px; height: 144px; }
   .time label { flex: 1 1 0; }
   .q-item { grid-template-columns: 22px 64px minmax(0, 1fr); }
-  .q-actions { grid-column: 3; flex-wrap: wrap; }
+  .q-side { grid-column: 3; justify-items: start; min-width: 0; }
+  .q-actions { flex-wrap: wrap; }
   .session .who { display: none; }
 }
 

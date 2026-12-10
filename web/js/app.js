@@ -886,18 +886,25 @@ function bindQueue() {
       const total = item.remainingMinutes || item.episodes * item.average;
       const length = total > 0 ? formatMinutes(total) : (item.totalEpisodes > 0 && item.episodes === 0 ? "all episodes watched" : "runtime unknown");
       const series = item.kind === "series" && item.totalEpisodes > 0;
-      const meta = [kindOf(item) === "film" ? "film" : "", length, series && item.episodes > 0 ? item.episodes + " of " + item.totalEpisodes + " left" : ""].filter(Boolean).join(" · ");
+      const meta = series
+        ? (item.episodes > 0 ? item.episodes + " of " + item.totalEpisodes + " episodes left" : "all episodes watched")
+        : (kindOf(item) === "film" ? "film" : "");
       row.innerHTML = `
         <button class="grip" type="button" aria-label="Drag"><span></span></button>
         <a class="q-open">
           <div class="hit-name"></div>
           <div class="hit-meta"></div>
         </a>
-        <div class="q-actions">
-          <button class="ghost" type="button" data-dir="up">higher</button>
-          <button class="ghost" type="button" data-dir="down">lower</button>
-          <button class="ghost danger" type="button" data-dir="remove">remove</button>
+        <div class="q-side">
+          <div class="q-time"><span class="q-time-num"></span><span class="q-time-label">left</span></div>
+          <div class="q-actions">
+            <button class="ghost" type="button" data-dir="up">higher</button>
+            <button class="ghost" type="button" data-dir="down">lower</button>
+            <button class="ghost danger" type="button" data-dir="remove">remove</button>
+          </div>
         </div>`;
+      row.querySelector(".q-time-num").textContent = total > 0 ? formatMinutes(total) : "—";
+      if (total <= 0) row.querySelector(".q-time-label").textContent = length;
       const href = "title.html?id=" + item.titleId + (item.seasonNumber ? "&season=" + item.seasonNumber : "");
       const posterLink = document.createElement("a");
       posterLink.className = "q-poster";
