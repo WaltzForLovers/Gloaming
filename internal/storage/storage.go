@@ -91,12 +91,14 @@ type QueueRow struct {
 	TotalEpisodes int
 	Remaining     []int
 	Next          NextEpisode
+	Unwatched     []NextEpisode
 }
 
 type NextEpisode struct {
-	ID     int64
-	Number int
-	Name   string
+	ID      int64
+	Number  int
+	Name    string
+	Runtime int
 }
 
 type DB struct {
@@ -965,6 +967,12 @@ ON CONFLICT DO NOTHING`, userID, episodeID, time.Now().UTC())
 }
 
 func (db *DB) SetWatchedMany(ctx context.Context, userID int64, episodeIDs []int64, on bool) error {
+	return db.SetWatchedAs(ctx, userID, episodeIDs, on, len(episodeIDs) > 1)
+}
+
+// SetWatchedAs marks episodes together. bulk tells the stats this was catching
+// up rather than an evening of watching.
+func (db *DB) SetWatchedAs(ctx context.Context, userID int64, episodeIDs []int64, on, bulk bool) error {
 	unique := make([]int64, 0, len(episodeIDs))
 	seen := make(map[int64]bool, len(episodeIDs))
 	for _, id := range episodeIDs {
@@ -988,7 +996,7 @@ func (db *DB) SetWatchedMany(ctx context.Context, userID int64, episodeIDs []int
 	if on {
 		_, err = tx.ExecContext(ctx, `
 INSERT INTO watched (user_id, episode_id, watched_at, bulk) SELECT $1, unnest($2::bigint[]), $3, $4
-ON CONFLICT DO NOTHING`, userID, unique, time.Now().UTC(), len(unique) > 1)
+ON CONFLICT DO NOTHING`, userID, unique, time.Now().UTC(), bulk && len(unique) > 1)
 	} else {
 		_, err = tx.ExecContext(ctx, `DELETE FROM watched WHERE user_id = $1 AND episode_id = ANY($2::bigint[])`, userID, unique)
 	}
@@ -1271,12 +1279,14 @@ ORDER BY e.number`, row.SeasonID, userID)
 		if watched {
 			continue
 		}
-		if row.Next.ID == 0 {
-			row.Next = next
-		}
 		if runtime <= 0 {
 			runtime = row.Title.AverageMinutes
 		}
+		next.Runtime = runtime
+		if row.Next.ID == 0 {
+			row.Next = next
+		}
+		row.Unwatched = append(row.Unwatched, next)
 		row.Remaining = append(row.Remaining, runtime)
 	}
 	if row.Remaining == nil {
