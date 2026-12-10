@@ -308,6 +308,10 @@ function validName(value) {
   return chars.every((ch) => ch === "_" || /\p{L}|\p{N}/u.test(ch));
 }
 
+function weakPassword(value) {
+  return !/\p{L}/u.test(value) || !/\p{Nd}/u.test(value);
+}
+
 function paintChrome(user) {
   const page = document.body.dataset.page;
   document.querySelectorAll(".nav a").forEach((link) => {
@@ -350,6 +354,10 @@ function bindAuth(mode) {
     }
     if (Array.from(password).length < 8) {
       showError("Password: at least 8 characters.");
+      return;
+    }
+    if (mode === "register" && weakPassword(password)) {
+      showError("Password: at least one letter and one digit.");
       return;
     }
     const email = form.email ? form.email.value.trim() : "";
@@ -437,6 +445,10 @@ function bindReset() {
     const password = form.password.value;
     if (Array.from(password).length < 8) {
       showError("Password: at least 8 characters.");
+      return;
+    }
+    if (weakPassword(password)) {
+      showError("Password: at least one letter and one digit.");
       return;
     }
     const button = form.querySelector("button");

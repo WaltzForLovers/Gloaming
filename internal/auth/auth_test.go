@@ -19,10 +19,12 @@ func TestRegisterValidation(t *testing.T) {
 		user string
 		pass string
 	}{
-		{name: "short name", user: "ab", pass: "password"},
-		{name: "long name", user: strings.Repeat("a", 33), pass: "password"},
-		{name: "space", user: "ann boy", pass: "password"},
+		{name: "short name", user: "ab", pass: "password1"},
+		{name: "long name", user: strings.Repeat("a", 33), pass: "password1"},
+		{name: "space", user: "ann boy", pass: "password1"},
 		{name: "short password", user: "ann", pass: "short"},
+		{name: "no digit", user: "ann", pass: "passwords"},
+		{name: "no letter", user: "ann", pass: "12345678"},
 		{name: "long password", user: "ann", pass: strings.Repeat("a", 73)},
 	}
 	for _, tc := range cases {
@@ -76,7 +78,7 @@ func TestRegisterLoginAndLogout(t *testing.T) {
 	if apperr.From(err).Code != apperr.CodeInvalidCredentials {
 		t.Fatalf("bad password: %v", err)
 	}
-	_, _, err = svc.Login(ctx, "nobody", "password")
+	_, _, err = svc.Login(ctx, "nobody", "password1")
 	if apperr.From(err).Code != apperr.CodeInvalidCredentials {
 		t.Fatalf("missing user: %v", err)
 	}
@@ -96,18 +98,18 @@ func TestRegisterLoginAndLogout(t *testing.T) {
 func TestLoginByEmail(t *testing.T) {
 	svc := newService(t)
 	ctx := context.Background()
-	user, err := svc.Register(ctx, "ann", "password", "Ann@Example.com")
+	user, err := svc.Register(ctx, "ann", "password1", "Ann@Example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, logged, err := svc.Login(ctx, " ann@example.com ", "password")
+	token, logged, err := svc.Login(ctx, " ann@example.com ", "password1")
 	if err != nil || token == "" || logged.ID != user.ID || logged.Username != "ann" {
 		t.Fatalf("email login: token %q user %+v err %v", token, logged, err)
 	}
-	if _, _, err := svc.Login(ctx, "ann", "password"); err != nil {
+	if _, _, err := svc.Login(ctx, "ann", "password1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := svc.Login(ctx, "missing@example.com", "password"); apperr.From(err).Code != apperr.CodeInvalidCredentials {
+	if _, _, err := svc.Login(ctx, "missing@example.com", "password1"); apperr.From(err).Code != apperr.CodeInvalidCredentials {
 		t.Fatalf("unknown email: %v", err)
 	}
 	if _, _, err := svc.Login(ctx, "ann@example.com", "wrong-password"); apperr.From(err).Code != apperr.CodeInvalidCredentials {
@@ -142,11 +144,11 @@ func TestSetEmailOnExistingAccount(t *testing.T) {
 	ctx := context.Background()
 	sent := &box{}
 	svc.UseMail(sent, "http://127.0.0.1:8080")
-	ann, err := svc.Register(ctx, "ann", "password", "ann@example.com")
+	ann, err := svc.Register(ctx, "ann", "password1", "ann@example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Register(ctx, "bob", "password", "bob@example.com"); err != nil {
+	if _, err := svc.Register(ctx, "bob", "password1", "bob@example.com"); err != nil {
 		t.Fatal(err)
 	}
 	before := sent.n
@@ -182,7 +184,7 @@ func TestResetPasswordByMail(t *testing.T) {
 	ctx := context.Background()
 	sent := &box{}
 	svc.UseMail(sent, "http://127.0.0.1:8080")
-	if _, err := svc.Register(ctx, "ann", "password", "ann@example.com"); err != nil {
+	if _, err := svc.Register(ctx, "ann", "password1", "ann@example.com"); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(sent.body, "is ready") {
@@ -199,16 +201,16 @@ func TestResetPasswordByMail(t *testing.T) {
 	}
 	token := sent.body[strings.Index(sent.body, "token=")+len("token="):]
 	token = strings.TrimSpace(strings.Split(token, "\n")[0])
-	if err := svc.Reset(ctx, token, "new-password"); err != nil {
+	if err := svc.Reset(ctx, token, "new-password1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := svc.Login(ctx, "ann", "password"); apperr.From(err).Code != apperr.CodeInvalidCredentials {
+	if _, _, err := svc.Login(ctx, "ann", "password1"); apperr.From(err).Code != apperr.CodeInvalidCredentials {
 		t.Fatalf("old password: %v", err)
 	}
-	if _, _, err := svc.Login(ctx, "ann", "new-password"); err != nil {
+	if _, _, err := svc.Login(ctx, "ann", "new-password1"); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.Reset(ctx, token, "another-password"); apperr.From(err).Code != apperr.CodeValidation {
+	if err := svc.Reset(ctx, token, "another-password1"); apperr.From(err).Code != apperr.CodeValidation {
 		t.Fatalf("spent token: %v", err)
 	}
 }
