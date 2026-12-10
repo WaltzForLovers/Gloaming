@@ -135,7 +135,8 @@ function paintPicks(list, cards) {
       if (card.reason) {
         const why = document.createElement("span");
         why.className = "pick-why";
-        why.textContent = card.reason;
+        why.textContent = card.reason.split("\":")[0] + (card.reason.includes("\":") ? "\"" : "");
+        link.title = card.reason;
         link.append(why);
       }
       list.append(link);
@@ -884,8 +885,8 @@ function bindQueue() {
       row.dataset.id = item.id;
       const total = item.remainingMinutes || item.episodes * item.average;
       const length = total > 0 ? formatMinutes(total) : (item.totalEpisodes > 0 && item.episodes === 0 ? "all episodes watched" : "runtime unknown");
-      const kind = item.kind === "series" && item.seasonNumber ? "season " + item.seasonNumber : kindOf(item);
-      const left = item.kind === "series" && item.totalEpisodes ? " · " + item.episodes + " of " + item.totalEpisodes + " left" : "";
+      const series = item.kind === "series" && item.totalEpisodes > 0;
+      const meta = [kindOf(item) === "film" ? "film" : "", length, series && item.episodes > 0 ? item.episodes + " of " + item.totalEpisodes + " left" : ""].filter(Boolean).join(" · ");
       row.innerHTML = `
         <button class="grip" type="button" aria-label="Drag"><span></span></button>
         <a class="q-open">
@@ -911,7 +912,15 @@ function bindQueue() {
       row.querySelector(".grip").after(posterLink);
       row.querySelector(".q-open").href = href;
       row.querySelector(".hit-name").textContent = item.name;
-      row.querySelector(".hit-meta").textContent = (index + 1) + " · " + kind + " · " + length + left;
+      row.querySelector(".hit-meta").textContent = meta;
+      if (series) {
+        const bar = document.createElement("span");
+        bar.className = "q-progress";
+        const fill = document.createElement("span");
+        fill.style.width = Math.round(((item.totalEpisodes - item.episodes) / item.totalEpisodes) * 100) + "%";
+        bar.append(fill);
+        row.querySelector(".q-open").append(bar);
+      }
       row.querySelector('[data-dir="up"]').disabled = index === 0;
       row.querySelector('[data-dir="down"]').disabled = index === items.length - 1;
       list.append(row);

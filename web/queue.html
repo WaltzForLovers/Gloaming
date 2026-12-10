@@ -34,15 +34,21 @@
       <p class="rhythm-line"></p>
       <p class="letter" hidden></p>
       <div class="tune">
-        <form class="rhythm">
-          <label>Minutes a day<input name="daily" inputmode="numeric" placeholder="40" autocomplete="off"></label>
-        </form>
+        <div class="tune-group">
+          <span class="tune-cap">Every day</span>
+          <form class="rhythm">
+            <label>Minutes a day<input name="daily" inputmode="numeric" placeholder="40" autocomplete="off"></label>
+          </form>
+        </div>
         <span class="tune-rule" aria-hidden="true"></span>
-        <form class="time">
-          <label>Hours<input name="hours" inputmode="numeric" value="1"></label>
-          <label>Minutes<input name="minutes" inputmode="numeric" value="30"></label>
-          <button class="primary" type="submit">Build plan</button>
-        </form>
+        <div class="tune-group">
+          <span class="tune-cap">Tonight</span>
+          <form class="time">
+            <label>Hours<input name="hours" inputmode="numeric" value="1"></label>
+            <label>Minutes<input name="minutes" inputmode="numeric" value="30"></label>
+            <button class="primary" type="submit">Build plan</button>
+          </form>
+        </div>
       </div>
       <div class="alert"><div><p></p></div></div>
       <section class="plan">
