@@ -55,25 +55,25 @@ func TestAPI(t *testing.T) {
 	}
 	client := &http.Client{Jar: jar}
 
-	status, body := post(t, client, srv.URL+"/api/login", `{"username":"ann","password":"password"}`)
+	status, body := post(t, client, srv.URL+"/api/login", `{"username":"ann","password":"password1"}`)
 	if status != http.StatusUnauthorized || !strings.Contains(body, apperr.InvalidCredentials().Message) {
 		t.Fatalf("login missing: %d %s", status, body)
 	}
 
-	status, body = post(t, client, srv.URL+"/api/register", `{"username":"an","password":"password"}`)
+	status, body = post(t, client, srv.URL+"/api/register", `{"username":"an","password":"password1"}`)
 	if status != http.StatusBadRequest || !strings.Contains(body, "Name:") {
 		t.Fatalf("register: %d %s", status, body)
 	}
-	status, body = post(t, client, srv.URL+"/api/register", `{"username":"ann","password":"password","email":"ann@example.com"}`)
+	status, body = post(t, client, srv.URL+"/api/register", `{"username":"ann","password":"password1","email":"ann@example.com"}`)
 	if status != http.StatusCreated || !strings.Contains(body, `"username":"ann"`) {
 		t.Fatalf("register ok: %d %s", status, body)
 	}
-	status, _ = post(t, client, srv.URL+"/api/register", `{"username":"ann","password":"password","email":"other@example.com"}`)
+	status, _ = post(t, client, srv.URL+"/api/register", `{"username":"ann","password":"password1","email":"other@example.com"}`)
 	if status != http.StatusConflict {
 		t.Fatalf("duplicate %d", status)
 	}
 
-	status, body = post(t, client, srv.URL+"/api/login", `{"username":"ann","password":"password"}`)
+	status, body = post(t, client, srv.URL+"/api/login", `{"username":"ann","password":"password1"}`)
 	if status != http.StatusOK || !strings.Contains(body, `"username":"ann"`) {
 		t.Fatalf("login: %d %s", status, body)
 	}
@@ -283,11 +283,11 @@ func TestManualCard(t *testing.T) {
 		t.Fatal(err)
 	}
 	owner := &http.Client{Jar: jar}
-	status, body := post(t, owner, srv.URL+"/api/register", `{"username":"ann","password":"password","email":"ann@example.com"}`)
+	status, body := post(t, owner, srv.URL+"/api/register", `{"username":"ann","password":"password1","email":"ann@example.com"}`)
 	if status != http.StatusCreated {
 		t.Fatalf("register: %d %s", status, body)
 	}
-	status, body = post(t, owner, srv.URL+"/api/login", `{"username":"ann","password":"password"}`)
+	status, body = post(t, owner, srv.URL+"/api/login", `{"username":"ann","password":"password1"}`)
 	if status != http.StatusOK {
 		t.Fatalf("login: %d %s", status, body)
 	}
@@ -329,11 +329,11 @@ func TestManualCard(t *testing.T) {
 		t.Fatal(err)
 	}
 	other := &http.Client{Jar: otherJar}
-	status, body = post(t, other, srv.URL+"/api/register", `{"username":"bob","password":"password","email":"bob@example.com"}`)
+	status, body = post(t, other, srv.URL+"/api/register", `{"username":"bob","password":"password1","email":"bob@example.com"}`)
 	if status != http.StatusCreated {
 		t.Fatalf("bob: %d %s", status, body)
 	}
-	status, body = post(t, other, srv.URL+"/api/login", `{"username":"bob","password":"password"}`)
+	status, body = post(t, other, srv.URL+"/api/login", `{"username":"bob","password":"password1"}`)
 	if status != http.StatusOK {
 		t.Fatalf("bob login: %d %s", status, body)
 	}
@@ -405,10 +405,10 @@ func TestAccountEmail(t *testing.T) {
 	db := storage.OpenTest(t)
 	ctx := context.Background()
 	accounts := auth.New(db)
-	if _, err := accounts.Register(ctx, "ann", "password", "ann@example.com"); err != nil {
+	if _, err := accounts.Register(ctx, "ann", "password1", "ann@example.com"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := accounts.Register(ctx, "bob", "password", "bob@example.com"); err != nil {
+	if _, err := accounts.Register(ctx, "bob", "password1", "bob@example.com"); err != nil {
 		t.Fatal(err)
 	}
 	handler := New(accounts, catalog.New(db, catalog.NewHTTPClient("http://127.0.0.1:9")), queue.New(db), io.Discard, web.Files)
@@ -419,7 +419,7 @@ func TestAccountEmail(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := &http.Client{Jar: jar}
-	status, body := post(t, client, srv.URL+"/api/login", `{"username":"ann","password":"password"}`)
+	status, body := post(t, client, srv.URL+"/api/login", `{"username":"ann","password":"password1"}`)
 	if status != http.StatusOK {
 		t.Fatalf("login %d %s", status, body)
 	}
@@ -455,13 +455,13 @@ func TestAccountEmail(t *testing.T) {
 
 func TestLoginCookieIsSecureBehindHTTPS(t *testing.T) {
 	db := storage.OpenTest(t)
-	if _, err := auth.New(db).Register(context.Background(), "ann", "password", "ann@example.com"); err != nil {
+	if _, err := auth.New(db).Register(context.Background(), "ann", "password1", "ann@example.com"); err != nil {
 		t.Fatal(err)
 	}
 	handler := New(auth.New(db), catalog.New(db, catalog.NewHTTPClient("http://127.0.0.1:9")), queue.New(db), io.Discard, nil)
 	srv := httptest.NewServer(handler)
 	defer srv.Close()
-	req, err := http.NewRequest(http.MethodPost, srv.URL+"/api/login", strings.NewReader(`{"username":"ann","password":"password"}`))
+	req, err := http.NewRequest(http.MethodPost, srv.URL+"/api/login", strings.NewReader(`{"username":"ann","password":"password1"}`))
 	if err != nil {
 		t.Fatal(err)
 	}

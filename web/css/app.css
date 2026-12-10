@@ -109,6 +109,14 @@ a:hover { text-decoration: underline; }
 
 .text-btn:hover { color: var(--text); }
 
+.foot {
+  padding: 18px 20px 24px;
+  color: var(--faint);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-align: center;
+}
+
 .page {
   max-width: 720px;
   margin: 0 auto;
@@ -143,7 +151,7 @@ h1 {
 }
 
 .gate-screen {
-  min-height: 100vh;
+  min-height: calc(100vh - 56px);
   display: flex;
   align-items: center;
   justify-content: center;

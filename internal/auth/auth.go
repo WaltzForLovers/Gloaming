@@ -238,6 +238,9 @@ func validate(username, password string) error {
 	if len(password) > maxPassword {
 		return apperr.Validation("Password is too long.")
 	}
+	if !strings.ContainsFunc(password, unicode.IsLetter) || !strings.ContainsFunc(password, unicode.IsDigit) {
+		return apperr.Validation("Password: at least one letter and one digit.")
+	}
 	return nil
 }
 
