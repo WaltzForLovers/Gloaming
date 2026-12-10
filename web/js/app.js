@@ -896,15 +896,29 @@ function bindQueue() {
           <div class="hit-meta"></div>
         </a>
         <div class="q-side">
-          <div class="q-time"><span class="q-time-num"></span><span class="q-time-label">left</span></div>
+          <div class="q-time"></div>
           <div class="q-actions">
-            <button class="ghost" type="button" data-dir="up">higher</button>
-            <button class="ghost" type="button" data-dir="down">lower</button>
-            <button class="ghost danger" type="button" data-dir="remove">remove</button>
+            <button class="icon-btn" type="button" data-dir="up" aria-label="Higher" title="Higher">↑</button>
+            <button class="icon-btn" type="button" data-dir="down" aria-label="Lower" title="Lower">↓</button>
+            <button class="icon-btn danger" type="button" data-dir="remove" aria-label="Remove" title="Remove">✕</button>
           </div>
         </div>`;
-      row.querySelector(".q-time-num").textContent = total > 0 ? formatMinutes(total) : "—";
-      if (total <= 0) row.querySelector(".q-time-label").textContent = length;
+      const time = row.querySelector(".q-time");
+      if (total > 0) {
+        formatMinutes(total).split(" ").forEach((part) => {
+          const span = document.createElement("span");
+          span.className = /^\d/.test(part) ? "q-num" : "q-unit";
+          span.textContent = part;
+          time.append(span);
+        });
+        const tail = document.createElement("span");
+        tail.className = "q-left";
+        tail.textContent = "left";
+        time.append(tail);
+      } else {
+        time.classList.add("q-time-none");
+        time.textContent = length;
+      }
       const href = "title.html?id=" + item.titleId + (item.seasonNumber ? "&season=" + item.seasonNumber : "");
       const posterLink = document.createElement("a");
       posterLink.className = "q-poster";
