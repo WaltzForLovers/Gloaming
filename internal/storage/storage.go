@@ -1604,6 +1604,18 @@ LIMIT $3`, userID, genre, limit)
 	return out, rows.Err()
 }
 
+func (db *DB) KnownGenres(ctx context.Context, source string, externalID int) ([]string, error) {
+	var genres string
+	err := db.sql.QueryRowContext(ctx, `SELECT genres FROM titles WHERE source = $1 AND external_id = $2`, source, externalID).Scan(&genres)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return splitGenres(genres), nil
+}
+
 func (db *DB) QueuedTitleIDs(ctx context.Context, userID int64) (map[int64]bool, error) {
 	rows, err := db.sql.QueryContext(ctx, `
 SELECT DISTINCT s.title_id FROM queue_items q JOIN seasons s ON s.id = q.season_id WHERE q.user_id = $1`, userID)

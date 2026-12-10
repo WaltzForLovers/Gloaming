@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"log"
+	"slices"
 	"sync"
 	"time"
 
@@ -195,6 +196,15 @@ func (s *Service) storeShows(ctx context.Context, shows []Show) []Card {
 }
 
 func (s *Service) storeShow(ctx context.Context, show Show) (Card, error) {
+	if show.Source == sourceWikidata {
+		if known, err := s.db.KnownGenres(ctx, show.Source, show.ID); err == nil {
+			for _, genre := range known {
+				if !slices.Contains(show.Genres, genre) {
+					show.Genres = append(show.Genres, genre)
+				}
+			}
+		}
+	}
 	var episodes []Episode
 	switch show.Source {
 	case sourceWikidata:
