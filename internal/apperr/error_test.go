@@ -9,7 +9,7 @@ import (
 
 func TestCatalogMessages(t *testing.T) {
 	samples := []*Error{
-		Validation("Name: 3 to 32 characters, letters, digits, and underscore only."),
+		Validation("Login: 3 to 32 characters, letters, digits, and underscore only."),
 		UserExists(),
 		InvalidCredentials(),
 		Unauthorized(),

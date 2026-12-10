@@ -14,9 +14,11 @@
       <p class="lede">A watch queue, and how long it takes.</p>
       <h1>Create account</h1>
       <form>
-        <label>Name<input name="username" autocomplete="username"></label>
-        <label>Email<input name="email" type="email" autocomplete="email"></label>
+        <label>Login<input name="username" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+        <p class="field-hint auth-hint">3 to 32 letters, digits, or underscores. You sign in with it.</p>
         <label>Password<input name="password" type="password" autocomplete="new-password"></label>
+        <label>Repeat password<input name="repeat" type="password" autocomplete="new-password"></label>
+        <p class="field-hint auth-hint">At least 8 characters, with a letter and a digit.</p>
         <div class="alert"><div><p></p></div></div>
         <button class="primary" type="submit">Create</button>
       </form>

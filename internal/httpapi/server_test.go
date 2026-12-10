@@ -61,7 +61,7 @@ func TestAPI(t *testing.T) {
 	}
 
 	status, body = post(t, client, srv.URL+"/api/register", `{"username":"an","password":"password1"}`)
-	if status != http.StatusBadRequest || !strings.Contains(body, "Name:") {
+	if status != http.StatusBadRequest || !strings.Contains(body, "Login:") {
 		t.Fatalf("register: %d %s", status, body)
 	}
 	status, body = post(t, client, srv.URL+"/api/register", `{"username":"ann","password":"password1","email":"ann@example.com"}`)
