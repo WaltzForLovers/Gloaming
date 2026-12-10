@@ -339,7 +339,12 @@ function paintChrome(user) {
   const who = document.querySelector(".who");
   const logout = document.querySelector("#logout");
   if (!who || !user) return;
-  who.textContent = user.username;
+  const link = document.createElement("a");
+  link.className = "who";
+  link.href = "profile.html";
+  if (page === "profile") link.setAttribute("aria-current", "page");
+  link.textContent = user.username;
+  who.replaceWith(link);
   logout.hidden = false;
   logout.addEventListener("click", async () => {
     try {
@@ -397,6 +402,12 @@ function bindAuth(mode) {
       showError(err.message);
     }
   });
+}
+
+function bindProfile(user) {
+  const name = user.username || "";
+  document.querySelector(".profile-name").textContent = name;
+  document.querySelector(".avatar").textContent = Array.from(name)[0] ? Array.from(name)[0].toUpperCase() : "";
 }
 
 function bindAccountMail(user) {
@@ -1530,8 +1541,11 @@ async function boot() {
   }
   paintChrome(user);
   if (page === "search") bindSearch();
-  if (page === "queue") {
+  if (page === "profile") {
+    bindProfile(user);
     bindAccountMail(user);
+  }
+  if (page === "queue") {
     bindQueue();
   }
   if (page === "title") bindTitle();
