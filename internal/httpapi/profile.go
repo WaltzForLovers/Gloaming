@@ -102,10 +102,6 @@ func (s *server) userStats(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
-	remaining := 0
-	for _, item := range items {
-		remaining += max(item.RemainingMinutes, 0)
-	}
 	seasons := 0
 	for _, f := range finished {
 		if !f.Film {
@@ -116,7 +112,8 @@ func (s *server) userStats(w http.ResponseWriter, r *http.Request) {
 		Watches:      log,
 		Seasons:      seasons,
 		Daily:        rhythm.DailyMinutes,
-		QueueMinutes: remaining,
+		QueueMinutes: rhythm.QueueMinutes,
+		Queue:        planItems(items),
 		Now:          time.Now(),
 		Loc:          zoneOf(r),
 	}))

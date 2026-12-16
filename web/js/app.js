@@ -456,11 +456,6 @@ function formatMinutes(total) {
   return minutes ? hours + " hr " + minutes + " min" : hours + " hr";
 }
 
-function finishOffset(remaining, daily) {
-  if (remaining <= 0 || daily <= 0) return null;
-  return Math.ceil(remaining / daily) - 1;
-}
-
 function finishDay(offset) {
   const date = new Date();
   date.setHours(12, 0, 0, 0);
@@ -472,22 +467,24 @@ function finishDay(offset) {
   return { big: date.toLocaleDateString("en-US", { month: "short", day: "numeric" }), small };
 }
 
-function rhythmParts(rows, daily) {
-  const current = rows.find((item) => (item.remainingMinutes || 0) > 0);
-  const queueMinutes = rows.reduce((sum, item) => sum + Math.max(0, item.remainingMinutes || 0), 0);
-  const unknown = rows.some((item) => (item.remainingMinutes || 0) <= 0 && (item.episodes || 0) > 0);
-  if (!current) {
-    if (rows.length && rows.every((item) => (item.episodes || 0) === 0)) return { text: "Everything in the queue is already watched." };
+function rhythmParts(rows, rhythm) {
+  const unknown = rows.some(runtimeUnknown);
+  if (!rhythm.hasCurrent) {
+    if (!unknown) return { text: "Everything in the queue is already watched." };
     return { text: "Nothing in the queue has a runtime to count yet." };
   }
-  if (daily <= 0) return { text: "Set how long you watch every day below, and I’ll show when the current season and the whole queue end." };
+  if (rhythm.dailyMinutes <= 0) return { text: "Set how long you watch every day below, and I’ll show when the current season and the whole queue end." };
   return {
     tiles: [
-      Object.assign({ label: "Season ends", name: current.name }, finishDay(finishOffset(current.remainingMinutes, daily))),
-      Object.assign({ label: "Queue ends", name: "at " + formatMinutes(daily) + " a day" }, finishDay(finishOffset(queueMinutes, daily)))
+      Object.assign({ label: "Season ends", name: rhythm.currentTitle }, finishDay(rhythm.currentOffset)),
+      Object.assign({ label: "Queue ends", name: "at " + formatMinutes(rhythm.dailyMinutes) + " a day" }, finishDay(rhythm.queueOffset))
     ],
     text: unknown ? "Titles without a runtime are left out." : ""
   };
+}
+
+function runtimeUnknown(item) {
+  return item.remainingMinutes <= 0 && (item.episodes > 0 || item.totalEpisodes === 0);
 }
 
 function readCount(value) {
@@ -1939,9 +1936,12 @@ function bindQueue() {
   let undone = null;
   let busy = false;
   let planTimer = 0;
+  let planRequest = 0;
+  let markingPlan = false;
   let paceTimer = 0;
   let paceToken = 0;
   let dailyMinutes = 0;
+  let rhythm = null;
   let letterText = "";
   let suggestions = [];
   let tonightTouched = false;
@@ -1973,7 +1973,7 @@ function bindQueue() {
 
   function summaryText(rows) {
     const minutes = queueMinutes(rows);
-    const unknown = rows.filter((item) => !known(item)).length;
+    const unknown = rows.filter(runtimeUnknown).length;
     let text = rows.length + " " + plural(rows.length, "title", "titles");
     if (unknown > 0) text += " · " + unknown + " with no runtime";
     const free = readFree(form);
@@ -2028,7 +2028,7 @@ function bindQueue() {
   function render(skipFlipId) {
     page.classList.toggle("is-empty", items.length === 0);
     showTotal();
-    showRhythm(items.length ? rhythmParts(items, dailyMinutes) : "");
+    showRhythm(items.length && rhythm ? rhythmParts(items, rhythm) : "");
     if (letterLine) {
       letterLine.hidden = letterText === "";
       letterLine.textContent = letterText ? "Letter: " + letterText : "";
@@ -2227,6 +2227,7 @@ function bindQueue() {
   async function reload() {
     const data = await api("/api/queue");
     items = (data.items || []).map(mapItem);
+    rhythm = data.rhythm;
     letterText = data.letter || "";
     suggestions = data.suggestions || [];
     if (!rhythmForm.contains(document.activeElement)) {
@@ -2269,6 +2270,7 @@ function bindQueue() {
       if (token !== paceToken) return;
       dailyMinutes = saved.dailyMinutes || 0;
       await reload();
+      if (!tonightTouched && plan.classList.contains("open") && planView === "today") fillPlan(false);
       if (plan.classList.contains("open") && planView === "week") loadWeek();
     } catch (err) {
       if (token !== paceToken || gone(err)) return;
@@ -2281,7 +2283,10 @@ function bindQueue() {
     for (let i = 0; i < steps; i += 1) {
       latest = await api("/api/queue/" + id, { method: "PATCH", body: { direction } });
     }
-    if (latest) items = (latest.items || []).map(mapItem);
+    if (latest) {
+      items = (latest.items || []).map(mapItem);
+      rhythm = latest.rhythm;
+    }
   }
 
   function hideUndo() {
@@ -2309,8 +2314,7 @@ function bindQueue() {
       busy = true;
       try {
         await api("/api/queue/" + id, { method: "DELETE" });
-        items = items.filter((entry) => String(entry.id) !== String(id));
-        render();
+        await reload();
         if (item) showUndo(item, index);
       } catch (err) {
         if (!gone(err)) showError(err.message);
@@ -2375,7 +2379,7 @@ function bindQueue() {
     const left = Math.max(0, windowMinutes - spent);
     const start = startMinutes(startPicker.value);
     const total = plan.querySelector(".plan-total");
-    total.textContent = formatMinutes(windowMinutes) + (start == null ? "" : " · " + clockOf(start) + " → " + clockOf(start + spent));
+    total.textContent = evening ? formatMinutes(windowMinutes) + (start == null ? "" : " · " + clockOf(start) + " → " + clockOf(start + spent)) : "";
 
     const track = plan.querySelector(".timebar-track");
     track.replaceChildren();
@@ -2439,7 +2443,7 @@ function bindQueue() {
     const hints = plan.querySelector(".plan-hints");
     hints.replaceChildren();
     const over = evening && evening.overflow;
-    if (!evening || (!all.length && !over)) {
+    if (evening && !all.length && !over) {
       hints.append(hint("Nothing in the queue has a runtime to lay out yet."));
     } else if (!all.length && over) {
       hints.append(hint(over.title + " · " + pickLabel(over) + " runs " + formatMinutes(over.minutes) + ", longer than this window.",
@@ -2463,7 +2467,7 @@ function bindQueue() {
 
     const done = plan.querySelector(".plan-done");
     done.hidden = all.length === 0;
-    done.disabled = marked;
+    done.disabled = marked || markingPlan;
     done.textContent = marked ? "Marked as watched" : "Mark as watched";
     if (!marked) plan.querySelector(".plan-note").textContent = all.length ? all.length + " " + plural(all.length, "episode", "episodes") + " · " + formatMinutes(spent) : "";
   }
@@ -2474,7 +2478,19 @@ function bindQueue() {
     fillPlan(false);
   }
 
+  function invalidatePlan() {
+    clearTimeout(planTimer);
+    planRequest += 1;
+    evening = null;
+    extras = [];
+    marked = false;
+    windowMinutes = 0;
+    paintEvening(false);
+  }
+
   async function fillPlan(animateLines) {
+    invalidatePlan();
+    const request = planRequest;
     const time = readTime(form);
     if (!time || readFree(form) <= 0) {
       showError("Enter free time within seven days.");
@@ -2482,16 +2498,15 @@ function bindQueue() {
     }
     try {
       const result = await api("/api/plan", { method: "POST", body: time });
+      if (request !== planRequest) return;
       clearError();
       evening = result.evening;
-      extras = [];
-      marked = false;
       windowMinutes = time.hours * 60 + time.minutes;
       paintEvening(animateLines);
       plan.classList.add("open");
       if (planView === "week") loadWeek();
     } catch (err) {
-      if (!gone(err)) showError(err.message);
+      if (request === planRequest && !gone(err)) showError(err.message);
     }
   }
 
@@ -2592,19 +2607,26 @@ function bindQueue() {
 
   plan.querySelector(".plan-done").addEventListener("click", async () => {
     const { all } = tonightPicks();
-    if (!all.length || marked) return;
+    if (!all.length || marked || markingPlan || busy) return;
+    const request = planRequest;
     const button = plan.querySelector(".plan-done");
+    markingPlan = true;
     setBusy(button, true);
     try {
       await api("/api/episodes/watched", { method: "POST", body: { ids: all.map((pick) => pick.episodeId), watched: true, sitting: true } });
-      marked = true;
+      await reload();
+      if (request === planRequest) {
+        marked = true;
+        plan.querySelector(".plan-note").textContent = "Marked " + all.length + " " + plural(all.length, "episode", "episodes") + ". Enjoy.";
+      } else if (plan.classList.contains("open") && readFree(form) > 0) {
+        await fillPlan(false);
+      }
+    } catch (err) {
+      if (!gone(err)) showError(err.message);
+    } finally {
+      markingPlan = false;
       setBusy(button, false);
       paintEvening(false);
-      plan.querySelector(".plan-note").textContent = "Marked " + all.length + " " + plural(all.length, "episode", "episodes") + ". Enjoy.";
-      await reload();
-    } catch (err) {
-      setBusy(button, false);
-      if (!gone(err)) showError(err.message);
     }
   });
 
@@ -2625,7 +2647,6 @@ function bindQueue() {
     }
     dailyMinutes = value;
     paintDailyHint();
-    showRhythm(items.length ? rhythmParts(items, dailyMinutes) : "");
     paceTimer = setTimeout(() => savePace(value), 500);
   });
 
@@ -2636,7 +2657,6 @@ function bindQueue() {
     if (value == null) return;
     dailyMinutes = value;
     paintDailyHint();
-    showRhythm(items.length ? rhythmParts(items, dailyMinutes) : "");
     savePace(value);
   });
 
@@ -2644,7 +2664,7 @@ function bindQueue() {
     tonightTouched = true;
     paintPresets();
     summary.textContent = items.length ? summaryText(items) : "";
-    clearTimeout(planTimer);
+    invalidatePlan();
     if (plan.classList.contains("open") && readFree(form) > 0) {
       planTimer = setTimeout(() => fillPlan(false), 300);
     }
@@ -2652,6 +2672,7 @@ function bindQueue() {
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
+    tonightTouched = true;
     const button = form.querySelector("button");
     setBusy(button, true);
     await fillPlan(true);

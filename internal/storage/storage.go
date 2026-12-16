@@ -460,7 +460,7 @@ FROM watched w
 JOIN episodes e ON e.id = w.episode_id
 JOIN seasons s ON s.id = e.season_id
 JOIN titles t ON t.id = s.title_id
-WHERE w.user_id = $1
+WHERE w.user_id = $1 AND (t.owner_id IS NULL OR t.owner_id = $1)
 ORDER BY w.watched_at DESC NULLS LAST, e.id DESC`, userID)
 	if err != nil {
 		return nil, err
@@ -506,6 +506,7 @@ FROM seasons s
 JOIN titles t ON t.id = s.title_id
 JOIN episodes e ON e.season_id = s.id
 LEFT JOIN watched w ON w.episode_id = e.id AND w.user_id = $1
+WHERE t.owner_id IS NULL OR t.owner_id = $1
 GROUP BY t.id, t.name, s.id, s.number, s.poster, t.poster, t.episode_count
 HAVING COUNT(e.id) > 0 AND COUNT(e.id) = COUNT(w.episode_id)
 ORDER BY MAX(w.watched_at) DESC NULLS LAST, t.name, s.number`, userID)
@@ -948,22 +949,7 @@ ORDER BY s.number, e.number`, titleID, userID)
 }
 
 func (db *DB) SetWatched(ctx context.Context, userID, episodeID int64, on bool) error {
-	var exists int64
-	err := db.sql.QueryRowContext(ctx, `SELECT id FROM episodes WHERE id = $1`, episodeID).Scan(&exists)
-	if errors.Is(err, sql.ErrNoRows) {
-		return ErrNotFound
-	}
-	if err != nil {
-		return err
-	}
-	if on {
-		_, err = db.sql.ExecContext(ctx, `
-INSERT INTO watched (user_id, episode_id, watched_at, bulk) VALUES ($1, $2, $3, FALSE)
-ON CONFLICT DO NOTHING`, userID, episodeID, time.Now().UTC())
-		return err
-	}
-	_, err = db.sql.ExecContext(ctx, `DELETE FROM watched WHERE user_id = $1 AND episode_id = $2`, userID, episodeID)
-	return err
+	return db.SetWatchedAs(ctx, userID, []int64{episodeID}, on, false)
 }
 
 func (db *DB) SetWatchedMany(ctx context.Context, userID int64, episodeIDs []int64, on bool) error {
@@ -987,7 +973,12 @@ func (db *DB) SetWatchedAs(ctx context.Context, userID int64, episodeIDs []int64
 	}
 	defer tx.Rollback()
 	var found int
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM episodes WHERE id = ANY($1::bigint[])`, unique).Scan(&found); err != nil {
+	if err := tx.QueryRowContext(ctx, `
+SELECT COUNT(*)
+FROM episodes e
+JOIN seasons s ON s.id = e.season_id
+JOIN titles t ON t.id = s.title_id
+WHERE e.id = ANY($1::bigint[]) AND (t.owner_id IS NULL OR t.owner_id = $2)`, unique, userID).Scan(&found); err != nil {
 		return err
 	}
 	if found != len(unique) {
@@ -996,7 +987,7 @@ func (db *DB) SetWatchedAs(ctx context.Context, userID int64, episodeIDs []int64
 	if on {
 		_, err = tx.ExecContext(ctx, `
 INSERT INTO watched (user_id, episode_id, watched_at, bulk) SELECT $1, unnest($2::bigint[]), $3, $4
-ON CONFLICT DO NOTHING`, userID, unique, time.Now().UTC(), bulk && len(unique) > 1)
+ON CONFLICT DO NOTHING`, userID, unique, time.Now().UTC(), bulk)
 	} else {
 		_, err = tx.ExecContext(ctx, `DELETE FROM watched WHERE user_id = $1 AND episode_id = ANY($2::bigint[])`, userID, unique)
 	}

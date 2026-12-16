@@ -105,7 +105,7 @@ func Week(slots []Slot, daily, days int) []Day {
 			if ep.Minutes <= 0 {
 				continue
 			}
-			for day < days && out[day].Minutes > 0 && out[day].Minutes+ep.Minutes > daily {
+			if startsNextDay(out[day].Minutes, ep.Minutes, daily) {
 				day++
 			}
 			if day >= days {
@@ -116,6 +116,10 @@ func Week(slots []Slot, daily, days int) []Day {
 		}
 	}
 	return out
+}
+
+func startsNextDay(used, runtime, daily int) bool {
+	return used > 0 && used+runtime > daily
 }
 
 func pickOf(slot Slot, ep Episode, start int) Pick {

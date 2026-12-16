@@ -536,12 +536,12 @@ func (s *server) moveQueue(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
-	items, err := s.queue.List(r.Context(), user.ID)
+	items, rhythm, err := s.queueView(r, user.ID)
 	if err != nil {
 		s.writeErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": itemsJSON(items)})
+	writeJSON(w, http.StatusOK, map[string]any{"items": itemsJSON(items), "rhythm": rhythmJSON(rhythm)})
 }
 
 func (s *server) deleteQueue(w http.ResponseWriter, r *http.Request) {

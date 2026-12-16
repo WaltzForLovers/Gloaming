@@ -102,4 +102,23 @@ func TestEveningPlanWeekAndSitting(t *testing.T) {
 	if status != http.StatusOK || json.Unmarshal([]byte(body), &summary) != nil || summary.Today != 111 || summary.CaughtUp != 0 {
 		t.Fatalf("stats after sitting %s", body)
 	}
+
+	status, body = do(t, client, http.MethodPatch, srv.URL+"/api/rhythm", `{"dailyMinutes":60}`)
+	var rhythm struct{ CurrentOffset, QueueOffset int }
+	if status != http.StatusOK || json.Unmarshal([]byte(body), &rhythm) != nil || rhythm.CurrentOffset != 0 || rhythm.QueueOffset != 1 {
+		t.Fatalf("rhythm packs complete episodes into each day: %d %s", status, body)
+	}
+
+	seasons, err := db.TitleSeasons(ctx, show.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	finalID := strconv.FormatInt(seasons[0].Episodes[2].ID, 10)
+	if status, body := post(t, client, srv.URL+"/api/episodes/watched", `{"ids":[`+finalID+`],"watched":true}`); status != http.StatusNoContent {
+		t.Fatalf("catching up with one episode left: %d %s", status, body)
+	}
+	status, body = get(t, client, srv.URL+"/api/stats")
+	if status != http.StatusOK || json.Unmarshal([]byte(body), &summary) != nil || summary.Today != 111 || summary.CaughtUp != 55 {
+		t.Fatalf("stats after catching up with one episode left: %d %s", status, body)
+	}
 }

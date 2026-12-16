@@ -5,6 +5,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/WaltzForLovers/Gloaming/internal/plan"
 	"github.com/WaltzForLovers/Gloaming/internal/storage"
 )
 
@@ -20,6 +21,7 @@ type Input struct {
 	Seasons      int
 	Daily        int
 	QueueMinutes int
+	Queue        []plan.Item
 	Now          time.Time
 	Loc          *time.Location
 }
@@ -194,17 +196,20 @@ func Build(in Input) Summary {
 	}
 	if in.QueueMinutes > 0 {
 		if out.Pace > 0 {
-			out.Forecast = finish(today, in.QueueMinutes, out.Pace)
+			out.Forecast = finish(today, in.Queue, in.QueueMinutes, out.Pace)
 		}
 		if in.Daily > 0 {
-			out.Planned = finish(today, in.QueueMinutes, in.Daily)
+			out.Planned = finish(today, in.Queue, in.QueueMinutes, in.Daily)
 		}
 	}
 	return out
 }
 
-func finish(today time.Time, remaining, perDay int) string {
-	offset := (remaining+perDay-1)/perDay - 1
+func finish(today time.Time, items []plan.Item, remaining, perDay int) string {
+	offset, _ := plan.FinishOffset(remaining, perDay)
+	if items != nil {
+		offset = plan.RhythmOf(perDay, items).QueueOffset
+	}
 	return today.AddDate(0, 0, max(offset, 0)).Format(dayLayout)
 }
 

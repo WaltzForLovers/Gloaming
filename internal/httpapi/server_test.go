@@ -225,7 +225,7 @@ func TestAPI(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &rhythm); err != nil {
 		t.Fatal(err)
 	}
-	if !rhythm.HasCurrent || rhythm.CurrentTitle != "Test Film" || rhythm.CurrentMinutes != 80 || rhythm.CurrentOffset != 1 || !rhythm.HasQueue || rhythm.QueueMinutes != 260 || rhythm.QueueOffset != 6 || rhythm.DailyMinutes != 40 {
+	if !rhythm.HasCurrent || rhythm.CurrentTitle != "Test Film" || rhythm.CurrentMinutes != 80 || rhythm.CurrentOffset != 0 || !rhythm.HasQueue || rhythm.QueueMinutes != 260 || rhythm.QueueOffset != 4 || rhythm.DailyMinutes != 40 {
 		t.Fatalf("%+v", rhythm)
 	}
 	status, body = get(t, client, srv.URL+"/api/queue")
