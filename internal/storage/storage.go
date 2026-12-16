@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -14,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/WaltzForLovers/Gloaming/internal/plan"
 	"github.com/jackc/pgx/v5/pgconn"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
@@ -234,6 +236,9 @@ CREATE TABLE IF NOT EXISTS users (
     email TEXT NOT NULL DEFAULT ''
 );
 ALTER TABLE users ADD COLUMN IF NOT EXISTS daily_minutes INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS weekly_minutes INTEGER[];
+ALTER TABLE users ADD COLUMN IF NOT EXISTS override_date TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS override_minutes INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT NOT NULL DEFAULT '';
 CREATE UNIQUE INDEX IF NOT EXISTS users_email_unique ON users (lower(email)) WHERE email <> '';
 CREATE TABLE IF NOT EXISTS sessions (
@@ -576,7 +581,7 @@ func (db *DB) DailyMinutes(ctx context.Context, userID int64) (int, error) {
 }
 
 func (db *DB) SetDailyMinutes(ctx context.Context, userID int64, minutes int) error {
-	res, err := db.sql.ExecContext(ctx, `UPDATE users SET daily_minutes = $1 WHERE id = $2`, minutes, userID)
+	res, err := db.sql.ExecContext(ctx, `UPDATE users SET daily_minutes = $1, weekly_minutes = NULL WHERE id = $2`, minutes, userID)
 	if err != nil {
 		return err
 	}
@@ -588,6 +593,33 @@ func (db *DB) SetDailyMinutes(ctx context.Context, userID int64, minutes int) er
 		return ErrNotFound
 	}
 	return nil
+}
+
+func (db *DB) Schedule(ctx context.Context, userID int64) (plan.Schedule, error) {
+	var schedule plan.Schedule
+	var daily int
+	var weekly []byte
+	err := db.sql.QueryRowContext(ctx, `
+SELECT daily_minutes, to_json(weekly_minutes), override_date, override_minutes FROM users WHERE id = $1`, userID).
+		Scan(&daily, &weekly, &schedule.OverrideDate, &schedule.OverrideMinutes)
+	if errors.Is(err, sql.ErrNoRows) {
+		return schedule, ErrNotFound
+	}
+	schedule.Minutes = plan.Uniform(daily).Minutes
+	if len(weekly) > 0 && err == nil {
+		err = json.Unmarshal(weekly, &schedule.Minutes)
+	}
+	return schedule, err
+}
+
+func (db *DB) SaveWeeklyMinutes(ctx context.Context, userID int64, weekly []int) error {
+	_, err := db.sql.ExecContext(ctx, `UPDATE users SET weekly_minutes = $2::integer[] WHERE id = $1`, userID, weekly)
+	return err
+}
+
+func (db *DB) SaveScheduleOverride(ctx context.Context, userID int64, date string, minutes int) error {
+	_, err := db.sql.ExecContext(ctx, `UPDATE users SET override_date = $2, override_minutes = $3 WHERE id = $1`, userID, date, minutes)
+	return err
 }
 
 func (db *DB) oneUser(ctx context.Context, query string, args ...any) (User, error) {

@@ -20,7 +20,13 @@ import (
 	"github.com/WaltzForLovers/Gloaming/web"
 )
 
+const version = "0.2.0"
+
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		fmt.Println("Gloaming " + version)
+		return
+	}
 	log.SetFlags(0)
 	addr := os.Getenv("SLATE_ADDR")
 	if addr == "" {

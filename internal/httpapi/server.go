@@ -442,17 +442,33 @@ func (s *server) setRhythm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		DailyMinutes int `json:"dailyMinutes"`
+		DailyMinutes  *int   `json:"dailyMinutes"`
+		WeeklyMinutes *[]int `json:"weeklyMinutes"`
+		TodayMinutes  *int   `json:"todayMinutes"`
+		ClearToday    bool   `json:"clearToday"`
 	}
 	if err := readJSON(w, r, &body); err != nil {
 		s.writeErr(w, err)
 		return
 	}
-	if err := s.queue.SetDailyMinutes(r.Context(), user.ID, body.DailyMinutes); err != nil {
-		s.writeErr(w, err)
+	var errUpdate error
+	switch {
+	case body.WeeklyMinutes != nil:
+		errUpdate = s.queue.SetWeeklyMinutes(r.Context(), user.ID, *body.WeeklyMinutes)
+	case body.TodayMinutes != nil:
+		errUpdate = s.queue.SetScheduleOverride(r.Context(), user.ID, time.Now().In(zoneOf(r)).Format(time.DateOnly), *body.TodayMinutes)
+	case body.ClearToday:
+		errUpdate = s.queue.SetScheduleOverride(r.Context(), user.ID, "", 0)
+	case body.DailyMinutes != nil:
+		errUpdate = s.queue.SetDailyMinutes(r.Context(), user.ID, *body.DailyMinutes)
+	default:
+		errUpdate = apperr.Validation("Choose a schedule to update.")
+	}
+	if errUpdate != nil {
+		s.writeErr(w, errUpdate)
 		return
 	}
-	_ = s.catalog.ApplyWatched(r.Context(), user.ID, time.Now())
+	_ = s.catalog.ApplyWatched(r.Context(), user.ID, time.Now().In(zoneOf(r)))
 	_, rhythm, err := s.queueView(r, user.ID)
 	if err != nil {
 		s.writeErr(w, err)
@@ -466,11 +482,11 @@ func (s *server) queueView(r *http.Request, userID int64) ([]queue.Item, plan.Rh
 	if err != nil {
 		return nil, plan.Rhythm{}, err
 	}
-	daily, err := s.queue.DailyMinutes(r.Context(), userID)
+	schedule, err := s.queue.Schedule(r.Context(), userID)
 	if err != nil {
 		return nil, plan.Rhythm{}, err
 	}
-	return items, plan.RhythmOf(daily, planItems(items)), nil
+	return items, plan.ScheduledRhythm(schedule, time.Now().In(zoneOf(r)), planItems(items)), nil
 }
 
 func (s *server) addQueue(w http.ResponseWriter, r *http.Request) {
@@ -740,14 +756,19 @@ func planItems(items []queue.Item) []plan.Item {
 
 func rhythmJSON(rhythm plan.Rhythm) map[string]any {
 	return map[string]any{
-		"dailyMinutes":   rhythm.DailyMinutes,
-		"currentTitle":   rhythm.CurrentTitle,
-		"currentMinutes": rhythm.CurrentMinutes,
-		"currentOffset":  rhythm.CurrentOffset,
-		"hasCurrent":     rhythm.HasCurrent,
-		"queueMinutes":   rhythm.QueueMinutes,
-		"queueOffset":    rhythm.QueueOffset,
-		"hasQueue":       rhythm.HasQueue,
+		"dailyMinutes":     rhythm.DailyMinutes,
+		"weeklyMinutes":    rhythm.Schedule.Minutes,
+		"overrideDate":     rhythm.Schedule.OverrideDate,
+		"hasDates":         rhythm.HasDates,
+		"currentScheduled": rhythm.CurrentScheduled,
+		"queueScheduled":   rhythm.QueueScheduled,
+		"currentTitle":     rhythm.CurrentTitle,
+		"currentMinutes":   rhythm.CurrentMinutes,
+		"currentOffset":    rhythm.CurrentOffset,
+		"hasCurrent":       rhythm.HasCurrent,
+		"queueMinutes":     rhythm.QueueMinutes,
+		"queueOffset":      rhythm.QueueOffset,
+		"hasQueue":         rhythm.HasQueue,
 	}
 }
 

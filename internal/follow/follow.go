@@ -25,12 +25,12 @@ func Apply(ctx context.Context, db *storage.DB, userID int64, now time.Time) err
 	if err != nil {
 		return err
 	}
-	daily, err := db.DailyMinutes(ctx, userID)
+	schedule, err := db.Schedule(ctx, userID)
 	if err != nil {
 		return err
 	}
-	rhythm := plan.RhythmOf(daily, planItems(items))
-	hasDate := rhythm.HasCurrent && daily > 0
+	rhythm := plan.ScheduledRhythm(schedule, now, planItems(items))
+	hasDate := rhythm.CurrentScheduled
 	if err := db.SaveRhythmMark(ctx, userID, rhythm.CurrentTitle, rhythm.CurrentOffset, hasDate); err != nil {
 		return err
 	}

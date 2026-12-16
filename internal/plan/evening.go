@@ -1,5 +1,7 @@
 package plan
 
+import "time"
+
 const fillerLimit = 2
 
 type Episode struct {
@@ -40,6 +42,8 @@ type Evening struct {
 
 type Day struct {
 	Offset  int
+	Budget  int
+	Date    string
 	Minutes int
 	Picks   []Pick
 }
@@ -92,34 +96,30 @@ func Tonight(slots []Slot, free int) (Evening, error) {
 // Week lays the queue out day by day at a daily pace. An episode never splits
 // across days; one longer than the whole day gets a day to itself.
 func Week(slots []Slot, daily, days int) []Day {
-	out := make([]Day, days)
+	return ScheduledWeek(slots, Uniform(daily), time.Time{}, days)
+}
+
+func ScheduledWeek(slots []Slot, schedule Schedule, today time.Time, days int) []Day {
+	out := make([]Day, max(0, days))
 	for i := range out {
-		out[i].Offset = i
+		date := today.AddDate(0, 0, i)
+		out[i] = Day{Offset: i, Budget: schedule.Budget(date), Date: date.Format(time.DateOnly)}
 	}
-	if daily <= 0 || days <= 0 {
-		return out
-	}
-	day := 0
+	cursor := newScheduler(schedule, today)
 	for _, slot := range slots {
 		for _, ep := range slot.Episodes {
 			if ep.Minutes <= 0 {
 				continue
 			}
-			if startsNextDay(out[day].Minutes, ep.Minutes, daily) {
-				day++
-			}
-			if day >= days {
+			day, start, ok := cursor.place(ep.Minutes)
+			if !ok || day >= len(out) {
 				return out
 			}
-			out[day].Picks = append(out[day].Picks, pickOf(slot, ep, out[day].Minutes))
+			out[day].Picks = append(out[day].Picks, pickOf(slot, ep, start))
 			out[day].Minutes += ep.Minutes
 		}
 	}
 	return out
-}
-
-func startsNextDay(used, runtime, daily int) bool {
-	return used > 0 && used+runtime > daily
 }
 
 func pickOf(slot Slot, ep Episode, start int) Pick {

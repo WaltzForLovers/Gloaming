@@ -112,6 +112,39 @@ func (s *Service) SetDailyMinutes(ctx context.Context, userID int64, minutes int
 	return nil
 }
 
+func (s *Service) Schedule(ctx context.Context, userID int64) (plan.Schedule, error) {
+	schedule, err := s.db.Schedule(ctx, userID)
+	if err != nil {
+		return schedule, apperr.Internal(err)
+	}
+	return schedule, nil
+}
+
+func (s *Service) SetWeeklyMinutes(ctx context.Context, userID int64, weekly []int) error {
+	if len(weekly) != 7 {
+		return apperr.Validation("Enter a budget for each of the seven days.")
+	}
+	for _, minutes := range weekly {
+		if _, err := plan.NormalizeDaily(minutes); err != nil {
+			return apperr.Validation("Enter 0 to 1440 minutes per day.")
+		}
+	}
+	if err := s.db.SaveWeeklyMinutes(ctx, userID, weekly); err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
+}
+
+func (s *Service) SetScheduleOverride(ctx context.Context, userID int64, date string, minutes int) error {
+	if _, err := plan.NormalizeDaily(minutes); err != nil {
+		return apperr.Validation("Enter 0 to 1440 minutes for today.")
+	}
+	if err := s.db.SaveScheduleOverride(ctx, userID, date, minutes); err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
+}
+
 func (s *Service) List(ctx context.Context, userID int64) ([]Item, error) {
 	rows, err := s.db.ListQueue(ctx, userID)
 	if err != nil {

@@ -473,14 +473,12 @@ function rhythmParts(rows, rhythm) {
     if (!unknown) return { text: "Everything in the queue is already watched." };
     return { text: "Nothing in the queue has a runtime to count yet." };
   }
-  if (rhythm.dailyMinutes <= 0) return { text: "Set how long you watch every day below, and I’ll show when the current season and the whole queue end." };
-  return {
-    tiles: [
-      Object.assign({ label: "Season ends", name: rhythm.currentTitle }, finishDay(rhythm.currentOffset)),
-      Object.assign({ label: "Queue ends", name: "at " + formatMinutes(rhythm.dailyMinutes) + " a day" }, finishDay(rhythm.queueOffset))
-    ],
-    text: unknown ? "Titles without a runtime are left out." : ""
-  };
+  if (!rhythm.hasDates) return { text: "Set a viewing schedule to see your finish dates." };
+  const tiles = [];
+  if (rhythm.currentScheduled) tiles.push(Object.assign({ label: "Season ends", name: rhythm.currentTitle }, finishDay(rhythm.currentOffset)));
+  if (rhythm.queueScheduled) tiles.push(Object.assign({ label: "Queue ends", name: "Based on your schedule" }, finishDay(rhythm.queueOffset)));
+  return { tiles, text: !rhythm.queueScheduled ? "Set a recurring schedule to forecast the rest of the queue." :
+    unknown ? "Titles without a runtime are left out." : "" };
 }
 
 function runtimeUnknown(item) {
@@ -493,18 +491,6 @@ function readCount(value) {
   const number = Number(text);
   if (!Number.isInteger(number)) return null;
   return number;
-}
-
-function readDaily(form) {
-  const hoursText = form.dh.value.trim();
-  const minutesText = form.dm.value.trim();
-  if (hoursText === "" && minutesText === "") return 0;
-  const hours = hoursText === "" ? 0 : Number(hoursText);
-  const minutes = minutesText === "" ? 0 : Number(minutesText);
-  if (!Number.isInteger(hours) || !Number.isInteger(minutes) || hours < 0 || minutes < 0) return null;
-  const total = hours * 60 + minutes;
-  if (total > 1440) return null;
-  return total;
 }
 
 function seriesWord(n) {
@@ -865,7 +851,7 @@ function bindProfile(user) {
     const note = document.querySelector(".chart-note");
     const weekly = period === "weeks";
     const points = period === "week" ? summary.days.slice(-7) : weekly ? summary.weeks : summary.days;
-    const goal = weekly ? summary.daily * 7 : summary.daily;
+    const goal = weekly ? summary.weekTarget : summary.chartDaily;
     const top = Math.max(goal, ...points.map((p) => p.minutes), 1);
     chart.replaceChildren();
     chart.classList.toggle("is-dense", period === "month");
@@ -1009,11 +995,11 @@ function bindProfile(user) {
     if (s.forecast) line("At your real pace", dayShort.format(parseDay(s.forecast)),
       "about " + s.pace + " min a day over " + s.paceDays + " " + plural(s.paceDays, "day", "days"));
     else line("At your real pace", "—", "mark a few episodes and this fills in");
-    if (s.planned) line("With your plan", dayShort.format(parseDay(s.planned)), s.daily + " min a day");
+    if (s.planned) line("With your plan", dayShort.format(parseDay(s.planned)), "based on your viewing schedule");
     else {
       const tip = document.createElement("p");
       tip.className = "forecast-tip";
-      tip.innerHTML = 'Set <a href="queue.html">minutes a day</a> on the queue to compare with a plan.';
+      tip.innerHTML = 'Set a <a href="queue.html">weekly schedule</a> on the queue to compare with a plan.';
       box.append(tip);
     }
     if (s.forecast && s.planned) {
@@ -1971,9 +1957,20 @@ function bindQueue() {
   let planTimer = 0;
   let planRequest = 0;
   let markingPlan = false;
-  let paceTimer = 0;
-  let paceToken = 0;
-  let dailyMinutes = 0;
+  let paceBusy = false;
+  let weekRequest = 0;
+  let scheduleDirty = false;
+  const zone = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || "");
+  const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+  const scheduleFields = rhythmForm.querySelector(".schedule-fields");
+  days.forEach((day, index) => {
+    const row = document.createElement("fieldset");
+    row.className = "schedule-field";
+    row.innerHTML = `<legend>${day}</legend>
+      <label>Hours<input name="h${index}" inputmode="numeric" placeholder="0" autocomplete="off"></label>
+      <label>Minutes<input name="m${index}" inputmode="numeric" placeholder="0" autocomplete="off"></label>`;
+    scheduleFields.append(row);
+  });
   let rhythm = null;
   let letterText = "";
   let suggestions = [];
@@ -2259,29 +2256,50 @@ function bindQueue() {
   }
 
   async function reload() {
-    const data = await api("/api/queue");
+    const data = await api("/api/queue?tz=" + zone);
     items = (data.items || []).map(mapItem);
     rhythm = data.rhythm;
     letterText = data.letter || "";
     suggestions = data.suggestions || [];
-    if (!rhythmForm.contains(document.activeElement)) {
-      dailyMinutes = data.rhythm ? data.rhythm.dailyMinutes || 0 : 0;
-      paintDaily();
-    }
-    if (!tonightTouched && dailyMinutes > 0) setTonight(dailyMinutes);
+    paintSchedule();
+    if (!tonightTouched && rhythm.hasDates) setTonight(rhythm.dailyMinutes);
     render();
   }
 
-  function paintDaily() {
-    rhythmForm.dh.value = dailyMinutes > 0 ? String(Math.floor(dailyMinutes / 60)) : "";
-    rhythmForm.dm.value = dailyMinutes > 0 ? String(dailyMinutes % 60) : "";
-    paintDailyHint();
+  function paintSchedule() {
+    const today = new Date();
+    const weekday = (today.getDay() + 6) % 7;
+    const localDate = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, "0"), String(today.getDate()).padStart(2, "0")].join("-");
+    const overridden = rhythm.overrideDate === localDate;
+    document.querySelector(".today-budget").textContent = rhythm.dailyMinutes
+      ? formatMinutes(rhythm.dailyMinutes) + (overridden ? " · Today’s exception" : " on your schedule")
+      : (overridden ? "Day off · Today’s exception" : rhythm.hasDates ? "Day off on your schedule" : "Choose how much time you have");
+    document.querySelector(".clear-today").hidden = !overridden;
+    const summary = document.querySelector(".schedule-summary");
+    summary.replaceChildren();
+    rhythm.weeklyMinutes.forEach((minutes, index) => {
+      const row = document.createElement("li");
+      if (index === weekday) row.setAttribute("aria-current", "date");
+      const label = document.createElement("span");
+      label.textContent = days[index].slice(0, 3);
+      const value = document.createElement("strong");
+      value.textContent = minutes ? formatMinutes(minutes) : "Off";
+      row.append(label, value);
+      summary.append(row);
+      if (!scheduleDirty) setDayBudget(index, minutes);
+    });
   }
 
-  function paintDailyHint() {
-    rhythmForm.querySelector(".rhythm-hint").textContent = dailyMinutes > 0
-      ? formatMinutes(dailyMinutes) + " a day · Free time starts from this"
-      : "How long you usually watch. Sets the finish dates and the week plan.";
+  function setDayBudget(index, minutes) {
+    rhythmForm.elements["h" + index].value = String(Math.floor(minutes / 60));
+    rhythmForm.elements["m" + index].value = String(minutes % 60);
+  }
+
+  function dayBudget(index) {
+    const hours = readCount(rhythmForm.elements["h" + index].value.trim() || "0");
+    const minutes = readCount(rhythmForm.elements["m" + index].value.trim() || "0");
+    if (hours == null || minutes == null || minutes > 59 || hours * 60 + minutes > 1440) return null;
+    return hours * 60 + minutes;
   }
 
   function setTonight(total) {
@@ -2297,23 +2315,32 @@ function bindQueue() {
     });
   }
 
-  async function savePace(value) {
-    const token = ++paceToken;
+  async function saveSchedule(body, button) {
+    if (paceBusy) return;
+    paceBusy = true;
+    setBusy(button, true);
+    clearError();
+    const status = rhythmForm.querySelector(".schedule-status");
+    status.textContent = "";
     try {
-      const saved = await api("/api/rhythm", { method: "PATCH", body: { dailyMinutes: value } });
-      if (token !== paceToken) return;
-      dailyMinutes = saved.dailyMinutes || 0;
+      await api("/api/rhythm?tz=" + zone, { method: "PATCH", body });
+      if (body.weeklyMinutes) scheduleDirty = false;
       await reload();
-      if (!tonightTouched && plan.classList.contains("open") && planView === "today") fillPlan(false);
-      if (plan.classList.contains("open") && planView === "week") loadWeek();
+      if (plan.classList.contains("open")) {
+        if (planView === "week") await loadWeek();
+        else if (!tonightTouched) await fillPlan(false);
+      }
+      if (body.weeklyMinutes) status.textContent = "Schedule saved.";
     } catch (err) {
-      if (token !== paceToken || gone(err)) return;
-      showError(err.message);
+      if (!gone(err)) showError(err.message);
+    } finally {
+      paceBusy = false;
+      setBusy(button, false);
     }
   }
 
   async function shift(id, direction, steps) {
-    const latest = await api("/api/queue/" + id, { method: "PATCH", body: { direction, steps } });
+    const latest = await api("/api/queue/" + id + "?tz=" + zone, { method: "PATCH", body: { direction, steps } });
     items = (latest.items || []).map(mapItem);
     rhythm = latest.rhythm;
   }
@@ -2541,10 +2568,12 @@ function bindQueue() {
   }
 
   async function loadWeek() {
+    const request = ++weekRequest;
     try {
-      paintWeek(await api("/api/week"));
+      const data = await api("/api/week?tz=" + zone);
+      if (request === weekRequest) paintWeek(data);
     } catch (err) {
-      if (!gone(err)) showError(err.message);
+      if (request === weekRequest && !gone(err)) showError(err.message);
     }
   }
 
@@ -2552,13 +2581,8 @@ function bindQueue() {
     const box = plan.querySelector(".week");
     const note = plan.querySelector(".week-note");
     box.replaceChildren();
-    if (!data.daily) {
-      note.textContent = "Set Every day above and the week lays itself out.";
-      return;
-    }
-    const today = new Date();
     data.days.forEach((day) => {
-      const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() + day.offset);
+      const date = parseDay(day.date);
       const row = document.createElement("li");
       row.className = "week-day" + (day.picks.length ? "" : " is-free");
       const head = document.createElement("div");
@@ -2571,13 +2595,16 @@ function bindQueue() {
       when.textContent = dayShort.format(date);
       const amount = document.createElement("span");
       amount.className = "week-min";
-      amount.textContent = day.minutes ? formatMinutes(day.minutes) : "";
+      amount.textContent = day.budget ? formatMinutes(day.minutes) + " / " + formatMinutes(day.budget) : "Day off";
       head.append(name, when, amount);
       const meter = document.createElement("span");
       meter.className = "week-meter";
       const fill = document.createElement("span");
-      fill.style.width = Math.min(100, Math.round((day.minutes / data.daily) * 100)) + "%";
-      if (day.minutes > data.daily) fill.classList.add("is-over");
+      fill.style.width = (day.budget ? Math.min(100, Math.round((day.minutes / day.budget) * 100)) : 0) + "%";
+      if (day.minutes > day.budget) {
+        fill.classList.add("is-over");
+        amount.textContent += " · Over budget";
+      }
       meter.append(fill);
       row.append(head, meter);
       const groups = [];
@@ -2593,7 +2620,7 @@ function bindQueue() {
       if (!groups.length) {
         const free = document.createElement("p");
         free.className = "week-free";
-        free.textContent = "Nothing left in the queue";
+        free.textContent = day.budget ? "Nothing scheduled" : "No viewing scheduled";
         row.append(free);
       }
       groups.forEach((group) => {
@@ -2617,7 +2644,7 @@ function bindQueue() {
       });
       box.append(row);
     });
-    note.textContent = "At " + formatMinutes(data.daily) + " a day. An episode never splits across days; a long one gets a day to itself.";
+    note.textContent = "Episodes stay whole and follow queue order.";
   }
 
   const planTabs = [...plan.querySelectorAll(".plan-tab")];
@@ -2675,30 +2702,50 @@ function bindQueue() {
     chip.addEventListener("click", () => {
       tonightTouched = true;
       setTonight(Number(chip.dataset.minutes));
+      if (planView === "week") planTabs[0].click();
       fillPlan(!plan.classList.contains("open"));
     });
   });
 
-  rhythmForm.addEventListener("input", () => {
-    clearTimeout(paceTimer);
-    const value = readDaily(rhythmForm);
-    if (value == null) {
-      rhythmForm.querySelector(".rhythm-hint").textContent = "Up to 24 hours a day.";
-      return;
-    }
-    dailyMinutes = value;
-    paintDailyHint();
-    paceTimer = setTimeout(() => savePace(value), 500);
+  rhythmForm.addEventListener("input", () => { scheduleDirty = true; });
+  rhythmForm.querySelectorAll("[data-template]").forEach((button) => {
+    button.addEventListener("click", () => {
+      scheduleDirty = true;
+      const weekday = dayBudget(0) || 40;
+      const weekend = dayBudget(5) || 120;
+      days.forEach((_, index) => setDayBudget(index, button.dataset.template === "uniform" || index < 5 ? weekday : weekend));
+    });
   });
 
   rhythmForm.addEventListener("submit", (event) => {
     event.preventDefault();
-    clearTimeout(paceTimer);
-    const value = readDaily(rhythmForm);
-    if (value == null) return;
-    dailyMinutes = value;
-    paintDailyHint();
-    savePace(value);
+    const weeklyMinutes = days.map((_, index) => dayBudget(index));
+    if (weeklyMinutes.includes(null)) {
+      rhythmForm.querySelector(".schedule-status").textContent = "Enter up to 24 hours per day and 0–59 minutes.";
+      return;
+    }
+    saveSchedule({ weeklyMinutes }, event.submitter || rhythmForm.querySelector('[type="submit"]'));
+  });
+
+  document.querySelector(".apply-today").addEventListener("click", (event) => {
+    const time = readTime(form);
+    const minutes = time && time.hours >= 0 && time.minutes >= 0 ? time.hours * 60 + time.minutes : -1;
+    if (minutes < 0 || minutes > 1440) {
+      showError("Enter up to 24 hours for today’s forecast.");
+      return;
+    }
+    saveSchedule({ todayMinutes: minutes }, event.currentTarget);
+  });
+  document.querySelector(".clear-today").addEventListener("click", (event) => {
+    tonightTouched = false;
+    saveSchedule({ clearToday: true }, event.currentTarget);
+  });
+  document.querySelector(".open-week").addEventListener("click", () => {
+    plan.classList.add("open");
+    plan.inert = false;
+    planTabs[1].click();
+    planTabs[1].focus();
+    plan.scrollIntoView({ block: "nearest" });
   });
 
   form.addEventListener("input", () => {
@@ -2714,6 +2761,7 @@ function bindQueue() {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     tonightTouched = true;
+    if (planView === "week") planTabs[0].click();
     const button = form.querySelector("button");
     setBusy(button, true);
     await fillPlan(true);

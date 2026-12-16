@@ -20,6 +20,7 @@ type Input struct {
 	Watches      []storage.Watch
 	Seasons      int
 	Daily        int
+	Schedule     *plan.Schedule
 	QueueMinutes int
 	Queue        []plan.Item
 	Now          time.Time
@@ -72,6 +73,7 @@ type Summary struct {
 	Pace         int     `json:"pace"`
 	PaceDays     int     `json:"paceDays"`
 	Daily        int     `json:"daily"`
+	ChartDaily   int     `json:"chartDaily"`
 	QueueMinutes int     `json:"queueMinutes"`
 	Forecast     string  `json:"forecast"`
 	Planned      string  `json:"planned"`
@@ -142,6 +144,18 @@ func Build(in Input) Summary {
 		out.WeekMinutes += daily[d.Format(dayLayout)]
 	}
 	out.WeekTarget = max(in.Daily, 0) * 7
+	out.ChartDaily = max(in.Daily, 0)
+	if in.Schedule != nil {
+		out.WeekTarget = 0
+		out.ChartDaily = in.Schedule.Budget(weekStart)
+		for offset := 0; offset < 7; offset++ {
+			budget := in.Schedule.Budget(weekStart.AddDate(0, 0, offset))
+			out.WeekTarget += budget
+			if budget != out.ChartDaily {
+				out.ChartDaily = 0
+			}
+		}
+	}
 
 	for i := 29; i >= 0; i-- {
 		d := today.AddDate(0, 0, -i)
@@ -200,7 +214,12 @@ func Build(in Input) Summary {
 		if out.Pace > 0 {
 			out.Forecast = finish(today, in.Queue, in.QueueMinutes, out.Pace)
 		}
-		if in.Daily > 0 {
+		if in.Schedule != nil {
+			rhythm := plan.ScheduledRhythm(*in.Schedule, today, in.Queue)
+			if rhythm.QueueScheduled {
+				out.Planned = today.AddDate(0, 0, rhythm.QueueOffset).Format(dayLayout)
+			}
+		} else if in.Daily > 0 {
 			out.Planned = finish(today, in.Queue, in.QueueMinutes, in.Daily)
 		}
 	}

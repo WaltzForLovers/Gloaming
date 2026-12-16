@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Gloaming — Queue</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body data-page="queue">
@@ -21,11 +22,95 @@
       <button class="text-btn" id="logout" type="button">Sign out</button>
     </div>
   </header>
-  <main class="page">
+  <main class="page queue-page">
     <div class="queue-body">
+      <div class="planning-workspace">
+        <div class="planning-main">
+          <header class="today-heading">
+            <h1>What will you watch today?</h1>
+            <p class="today-budget"></p>
+          </header>
+          <div class="tune">
+            <form class="time">
+              <div class="tune-row">
+                <div class="tune-group">
+                  <span class="tune-cap">Free time</span>
+                  <div class="duration">
+                    <label>Hours<input name="hours" inputmode="numeric" value="1" autocomplete="off"></label>
+                    <label>Minutes<input name="minutes" inputmode="numeric" value="30" autocomplete="off"></label>
+                  </div>
+                </div>
+                <div class="tune-group tune-start">
+                  <span class="tune-cap">Starting</span>
+                  <div class="start-slot"></div>
+                </div>
+                <button class="primary" type="submit">Build plan</button>
+              </div>
+              <div class="presets" role="group" aria-label="Quick windows">
+                <button class="preset" type="button" data-minutes="30">30 min</button>
+                <button class="preset" type="button" data-minutes="60">1 hr</button>
+                <button class="preset" type="button" data-minutes="90">1.5 hr</button>
+                <button class="preset" type="button" data-minutes="120">2 hr</button>
+                <button class="preset" type="button" data-minutes="180">3 hr</button>
+              </div>
+            </form>
+            <div class="today-actions">
+              <button type="button" class="text-btn apply-today">Use this time in today’s forecast</button>
+              <button type="button" class="text-btn clear-today" hidden>Restore today’s schedule</button>
+            </div>
+          </div>
+          <div class="alert" role="alert"><div><p></p></div></div>
+          <section class="plan" inert>
+            <div class="plan-inner">
+              <div class="plan-head">
+                <div class="plan-tabs" role="tablist" aria-label="Plan">
+                  <button class="plan-tab is-active" type="button" role="tab" aria-selected="true" data-view="today">Today</button>
+                  <button class="plan-tab" type="button" role="tab" aria-selected="false" tabindex="-1" data-view="week">This week</button>
+                </div>
+                <p class="plan-total"></p>
+              </div>
+              <div class="plan-view" data-view="today">
+                <div class="timebar">
+                  <div class="timebar-track"></div>
+                </div>
+                <ol class="plan-lines"></ol>
+                <div class="plan-hints"></div>
+                <div class="plan-actions">
+                  <button class="ghost plan-done" type="button">Mark as watched</button>
+                  <span class="plan-note" role="status"></span>
+                </div>
+              </div>
+              <div class="plan-view" data-view="week" hidden>
+                <ol class="week"></ol>
+                <p class="week-note"></p>
+              </div>
+            </div>
+          </section>
+        </div>
+        <section class="schedule-card" aria-labelledby="schedule-heading">
+          <div class="schedule-head">
+            <h2 id="schedule-heading">Weekly schedule</h2>
+            <button class="text-btn open-week" type="button">View next 7 days</button>
+          </div>
+          <ol class="schedule-summary" aria-label="Viewing time by day"></ol>
+          <details class="schedule-editor">
+            <summary>Edit schedule</summary>
+            <form class="rhythm">
+              <div class="schedule-templates">
+                <button class="ghost" type="button" data-template="uniform">Same every day</button>
+                <button class="ghost" type="button" data-template="weekend">Weekdays / weekend</button>
+              </div>
+              <div class="schedule-fields"></div>
+              <p class="schedule-help">Enter hours and minutes. Use zero for a day off.</p>
+              <button type="submit" class="primary">Save schedule</button>
+              <span class="schedule-status" role="status"></span>
+            </form>
+          </details>
+        </section>
+      </div>
       <section class="hero">
         <div class="hero-main">
-          <h1 class="eyebrow">Your queue</h1>
+          <h2 class="eyebrow">Your queue</h2>
           <p class="hero-total"></p>
           <p class="summary"></p>
         </div>
@@ -33,72 +118,12 @@
       </section>
       <p class="rhythm-line"></p>
       <p class="letter" hidden></p>
-      <div class="tune">
-        <form class="time">
-          <div class="tune-row">
-            <div class="tune-group">
-              <span class="tune-cap">Free time</span>
-              <div class="duration">
-                <label>Hours<input name="hours" inputmode="numeric" value="1" autocomplete="off"></label>
-                <label>Minutes<input name="minutes" inputmode="numeric" value="30" autocomplete="off"></label>
-              </div>
-            </div>
-            <div class="tune-group tune-start">
-              <span class="tune-cap">Starting</span>
-              <div class="start-slot"></div>
-            </div>
-            <button class="primary" type="submit">Build plan</button>
-          </div>
-          <div class="presets" role="group" aria-label="Quick windows">
-            <button class="preset" type="button" data-minutes="30">30 min</button>
-            <button class="preset" type="button" data-minutes="60">1 hr</button>
-            <button class="preset" type="button" data-minutes="90">1.5 hr</button>
-            <button class="preset" type="button" data-minutes="120">2 hr</button>
-            <button class="preset" type="button" data-minutes="180">3 hr</button>
-          </div>
-        </form>
-        <form class="rhythm">
-          <span class="rhythm-cap">Every day</span>
-          <label class="mini">Hours<input name="dh" inputmode="numeric" placeholder="0" autocomplete="off"></label>
-          <label class="mini">Minutes<input name="dm" inputmode="numeric" placeholder="0" autocomplete="off"></label>
-          <span class="rhythm-hint"></span>
-        </form>
-      </div>
-      <div class="alert" role="alert"><div><p></p></div></div>
-      <section class="plan" inert>
-        <div class="plan-inner">
-          <div class="plan-head">
-            <div class="plan-tabs" role="tablist" aria-label="Plan">
-              <button class="plan-tab is-active" type="button" role="tab" aria-selected="true" data-view="today">Today</button>
-              <button class="plan-tab" type="button" role="tab" aria-selected="false" tabindex="-1" data-view="week">This week</button>
-            </div>
-            <p class="plan-total"></p>
-          </div>
-          <div class="plan-view" data-view="today">
-            <div class="timebar">
-              <div class="timebar-track"></div>
-            </div>
-            <ol class="plan-lines"></ol>
-            <div class="plan-hints"></div>
-            <div class="plan-actions">
-              <button class="ghost plan-done" type="button">Mark as watched</button>
-              <span class="plan-note" role="status"></span>
-            </div>
-          </div>
-          <div class="plan-view" data-view="week" hidden>
-            <ol class="week"></ol>
-            <p class="week-note"></p>
-          </div>
-        </div>
-      </section>
       <h2 class="section-title">Up next</h2>
       <ol class="queue"></ol>
-      <section class="picks" hidden>
-        <div class="pick-head">
-          <h2 class="section-title">Similar</h2>
-          <button class="text-btn pick-more" type="button" hidden>More</button>
-        </div>
+      <section class="picks queue-recommendations" aria-labelledby="queue-picks-title" hidden>
+        <h2 class="section-title" id="queue-picks-title">Recommendations</h2>
         <div class="pick-list"></div>
+        <button class="ghost pick-more" type="button" hidden>Next picks <span aria-hidden="true">→</span></button>
       </section>
     </div>
     <section class="empty-gate">

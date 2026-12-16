@@ -1491,3 +1491,182 @@ body[data-page="search"] .filters { margin-top: 18px; }
     animation-duration: 0.01ms !important;
   }
 }
+
+/* Warm horizon identity and the daily planning workspace. */
+:root {
+  --bg: #18171b;
+  --surface: #242328;
+  --line: #3d373c;
+  --accent: #efb46f;
+  --muted: #b7ada4;
+  --faint: #9c9189;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.brand::before {
+  content: "";
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  background: url("../favicon.svg") center / contain no-repeat;
+}
+
+.today-heading { margin: 0 0 18px; }
+.today-heading h1 {
+  margin: 0;
+  font-size: clamp(29px, 5vw, 46px);
+  letter-spacing: -0.045em;
+  line-height: 1.12;
+}
+.today-budget { margin: 8px 0 0; color: var(--muted); }
+.today-heading + .tune { margin-top: 0; }
+.today-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 14px;
+}
+.schedule-card {
+  margin: 20px 0;
+  padding: clamp(14px, 3vw, 22px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.schedule-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+.schedule-head h2 { margin: 0; font-size: 19px; }
+.schedule-summary {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+  list-style: none;
+  padding: 0;
+  margin: 14px 0;
+}
+.schedule-summary li {
+  display: grid;
+  gap: 4px;
+  text-align: center;
+  padding: 7px 3px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--bg);
+  font-size: 12px;
+  color: var(--muted);
+}
+.schedule-summary li[aria-current] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.schedule-summary strong { font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.schedule-editor { border-top: 1px solid var(--line); padding-top: 10px; }
+.schedule-editor summary { color: var(--accent); cursor: pointer; width: fit-content; }
+.schedule-editor .rhythm { display: block; border: 0; padding: 0; }
+.schedule-templates { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.schedule-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.schedule-field {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin: 0;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.schedule-field legend { color: var(--text); padding: 0 4px; font-size: 13px; }
+.schedule-field label { color: var(--muted); font-size: 12px; margin: 0; }
+.schedule-field input { min-width: 0; width: 100%; padding: 5px; }
+.schedule-help, .schedule-status { color: var(--muted); font-size: 13px; }
+.schedule-status { margin-inline-start: 10px; }
+.page.is-empty .queue-body > .planning-workspace { display: block; }
+.page.is-empty .planning-main > :not(.plan.open):not(.alert.show) { display: none; }
+.page.is-empty .schedule-card { margin-top: 0; }
+
+@media (max-width: 640px) {
+  .schedule-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .schedule-summary { grid-template-columns: 1fr; gap: 2px; }
+  .schedule-summary li {
+    display: flex;
+    justify-content: space-between;
+    padding: 5px 10px;
+  }
+}
+
+@media (min-width: 1000px) {
+  .queue-page { max-width: 1080px; }
+  body[data-page="queue"] .top { max-width: 1080px; }
+  .planning-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 0.53fr); gap: 20px; align-items: start; }
+  .planning-workspace .schedule-card { margin-top: 0; }
+  .schedule-summary { grid-template-columns: 1fr; gap: 3px; }
+  .schedule-summary li { display: flex; justify-content: space-between; padding: 5px 10px; }
+  .schedule-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+
+.queue-recommendations {
+  max-width: 960px;
+  margin-top: 32px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+}
+
+.queue-recommendations .section-title {
+  margin: 0 0 12px;
+}
+
+.queue-recommendations .pick-list {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 20px 16px;
+}
+
+.queue-recommendations .pick {
+  align-items: stretch;
+  text-align: left;
+}
+
+.queue-recommendations .pick .poster {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 3;
+  border-radius: 9px;
+}
+
+.queue-recommendations .pick-name {
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.queue-recommendations .pick-why {
+  overflow-wrap: anywhere;
+}
+
+.queue-recommendations .pick-more {
+  margin-top: 16px;
+  padding: 6px 12px;
+}
+
+@media (max-width: 720px) {
+  .queue-recommendations .pick-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px 10px;
+  }
+}
+
+@media (max-width: 350px) {
+  .queue-recommendations .pick-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

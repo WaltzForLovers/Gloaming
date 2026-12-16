@@ -7,6 +7,7 @@
 Line up the series, seasons, anime, and films you mean to watch, see exactly when you will finish them,
 and plan any free hour episode by episode.
 
+[![Version](https://img.shields.io/badge/version-0.2.0-efb46f)](https://github.com/WaltzForLovers/Gloaming/tree/v0.2.0)
 [![test](https://github.com/WaltzForLovers/Gloaming/actions/workflows/test.yml/badge.svg)](https://github.com/WaltzForLovers/Gloaming/actions/workflows/test.yml)
 ![Go](https://img.shields.io/badge/Go-1.25-00ADD8?logo=go&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
@@ -24,6 +25,7 @@ and plan any free hour episode by episode.
 
 - [Why Gloaming](#why-gloaming)
 - [Features](#features)
+- [Versions](#versions)
 - [Screenshots](#screenshots)
 - [How it works](#how-it-works)
 - [Tech stack](#tech-stack)
@@ -51,7 +53,7 @@ order, and at what time each one starts.
   Add one season or the whole series in order.
 - **Real time left.** Each row shows the time and episodes left, a progress bar for the season, and the
   next episode with a one-click **Watched**.
-- **Finish dates.** At your daily pace, the header shows when the current season ends and when the
+- **Finish dates.** With your weekly schedule, the queue shows when the current season ends and when the
   whole queue ends.
 - **Reorder freely.** Drag rows, or use the row menu: *Move up, Move down, Move to top, Move to bottom,
   Mark season watched, Remove*. Removing can be undone.
@@ -59,7 +61,7 @@ order, and at what time each one starts.
 ### Plan your free time
 
 - **Hours and minutes, not arithmetic.** Enter your free time in hours and minutes or pick a preset:
-  30 min, 1 hr, 1.5 hr, 2 hr, 3 hr. It starts from your daily pace.
+  30 min, 1 hr, 1.5 hr, 2 hr, 3 hr. It starts from today’s scheduled time.
 - **Episode by episode.** Pick when you start, now or any half hour in the next day, and the plan lists
   every episode with its start time, for example *9:00 PM → 10:41 PM*, with a bar split per episode.
 - **Smart hints.** If the next episode does not fit, Gloaming says how much longer you would need and
@@ -67,8 +69,9 @@ order, and at what time each one starts.
   without breaking its order.
 - **One tap afterwards.** *Mark as watched* marks every planned episode, and they count in your stats
   as real watching.
-- **This week.** The queue laid out day by day at your daily pace. An episode never splits across
-  days; a long one gets a day to itself.
+- **Weekly schedule.** Set a different viewing budget for each day, including days off.
+  View the next seven days or apply a one-day exception to today’s forecast. Episodes stay whole;
+  an episode that exceeds every available budget gets a day of its own.
 
 ### Search and catalog
 
@@ -120,7 +123,18 @@ Seasons marked all at once count as *caught up*, so a single click never inflate
 - HTTPS through Caddy, `Secure` session cookies on HTTPS, Prometheus metrics on `/metrics`.
 - Every page also works without Redis and Kafka: the app falls back to in-process work.
 
+## Versions
+
+| Version | Highlights | Gallery |
+| --- | --- | --- |
+| [0.2.0](https://github.com/WaltzForLovers/Gloaming/tree/v0.2.0) | Weekly schedule with days off and a one-day exception, matching finish dates, a redesigned Today screen, and a new identity and recommendation shelf. | [Current screenshots](#screenshots) |
+| [0.1.0](https://github.com/WaltzForLovers/Gloaming/tree/v0.1.0) | Historical baseline with a single daily budget, the original queue, and watch statistics. | [Original screenshots](https://github.com/WaltzForLovers/Gloaming/tree/v0.1.0#screenshots) |
+
+See the [changelog](CHANGELOG.md) for version history. Run `go run ./cmd/queue --version` to print the version of the local build.
+
 ## Screenshots
+
+Gloaming 0.2.0 running on a separate demo account.
 
 <table>
   <tr>
@@ -138,6 +152,9 @@ Seasons marked all at once count as *caught up*, so a single click never inflate
   <tr>
     <td><img src="docs/screenshots/settings.jpg" alt="Settings"><br><sub><b>Settings.</b> Account, password, sessions, data.</sub></td>
     <td align="center"><img src="docs/screenshots/mobile.jpg" alt="Gloaming on a phone" width="260"><br><sub><b>On a phone.</b> Every page adapts.</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/recommendations.jpg" alt="The recommendations shelf with genre filters and larger posters"><br><sub><b>Recommendations.</b> A denser poster grid with genre filters and paging.</sub></td>
   </tr>
 </table>
 
@@ -309,9 +326,9 @@ Every endpoint speaks JSON and uses the session cookie set by `/api/login`. Erro
 | `POST` | `/api/queue` | Add a season, a title, or a whole series |
 | `PATCH` | `/api/queue/{id}` | Move a row up or down |
 | `DELETE` | `/api/queue/{id}` | Remove a row |
-| `PATCH` | `/api/rhythm` | Set minutes a day |
+| `PATCH` | `/api/rhythm` | Set weekly minutes (Monday first), set today’s exception, or clear it |
 | `POST` | `/api/plan` | Plan free time: episodes, start offsets, hints |
-| `GET` | `/api/week` | The next seven days at the daily pace |
+| `GET` | `/api/week` | The next seven days with each day’s budget and scheduled episodes |
 | `GET` | `/api/stats?tz=` | Profile stats in a time zone |
 | `GET` | `/api/history` | Recent episodes and finished seasons |
 
@@ -345,7 +362,7 @@ docs/screenshots/   images for this README
 
 **Shipped**
 
-- [x] Queue by season with finish dates at a daily pace
+- [x] Queue by season with finish dates and a weekly schedule, including days off
 - [x] Search across TVMaze, Wikidata, and AniList with genre filters and sorting
 - [x] A plan for any free time, episode by episode, with start times and smart hints
 - [x] The week laid out day by day
@@ -359,7 +376,6 @@ docs/screenshots/   images for this README
 - [ ] Translations, starting with Russian next to English
 - [ ] A logo, a favicon, and an app icon
 - [ ] Sign in with Google, and with the email address next to the login
-- [ ] Different paces for weekdays and weekends
 - [ ] Hide titles you have already finished from genre shelves
 
 **Later**

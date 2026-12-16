@@ -113,6 +113,7 @@ func (s *server) userStats(w http.ResponseWriter, r *http.Request) {
 		Watches:      log,
 		Seasons:      seasons,
 		Daily:        rhythm.DailyMinutes,
+		Schedule:     &rhythm.Schedule,
 		QueueMinutes: rhythm.QueueMinutes,
 		Queue:        planItems(items),
 		Now:          time.Now(),
@@ -308,12 +309,13 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		watched = append(watched, row)
 	}
 	body, err := json.MarshalIndent(map[string]any{
-		"exportedAt":   time.Now().UTC().Format(time.RFC3339),
-		"account":      map[string]any{"login": account.Username, "name": account.DisplayName, "email": account.Email, "createdAt": account.Created.UTC().Format(time.RFC3339)},
-		"minutesADay":  rhythm.DailyMinutes,
-		"queue":        queued,
-		"watched":      watched,
-		"manualTitles": cardsJSON(manual),
+		"exportedAt":    time.Now().UTC().Format(time.RFC3339),
+		"account":       map[string]any{"login": account.Username, "name": account.DisplayName, "email": account.Email, "createdAt": account.Created.UTC().Format(time.RFC3339)},
+		"minutesADay":   rhythm.DailyMinutes,
+		"weeklyMinutes": rhythm.Schedule.Minutes,
+		"queue":         queued,
+		"watched":       watched,
+		"manualTitles":  cardsJSON(manual),
 	}, "", "  ")
 	if err != nil {
 		s.writeErr(w, apperr.Internal(err))

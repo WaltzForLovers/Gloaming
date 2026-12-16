@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/WaltzForLovers/Gloaming/internal/plan"
 	"github.com/WaltzForLovers/Gloaming/internal/queue"
@@ -20,17 +21,18 @@ func (s *server) week(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
-	daily, err := s.queue.DailyMinutes(r.Context(), user.ID)
+	schedule, err := s.queue.Schedule(r.Context(), user.ID)
 	if err != nil {
 		s.writeErr(w, err)
 		return
 	}
-	days := plan.Week(slotsOf(items), daily, weekDays)
+	today := time.Now().In(zoneOf(r))
+	days := plan.ScheduledWeek(slotsOf(items), schedule, today, weekDays)
 	out := make([]map[string]any, 0, len(days))
 	for _, day := range days {
-		out = append(out, map[string]any{"offset": day.Offset, "minutes": day.Minutes, "picks": picksJSON(day.Picks)})
+		out = append(out, map[string]any{"offset": day.Offset, "budget": day.Budget, "date": day.Date, "minutes": day.Minutes, "picks": picksJSON(day.Picks)})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"daily": daily, "days": out})
+	writeJSON(w, http.StatusOK, map[string]any{"daily": schedule.Budget(today), "days": out})
 }
 
 func slotsOf(items []queue.Item) []plan.Slot {
