@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"mime"
 	"net/http"
 	"sort"
 	"strings"
@@ -102,10 +103,6 @@ func (s *server) userStats(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
-	remaining := 0
-	for _, item := range items {
-		remaining += max(item.RemainingMinutes, 0)
-	}
 	seasons := 0
 	for _, f := range finished {
 		if !f.Film {
@@ -116,7 +113,8 @@ func (s *server) userStats(w http.ResponseWriter, r *http.Request) {
 		Watches:      log,
 		Seasons:      seasons,
 		Daily:        rhythm.DailyMinutes,
-		QueueMinutes: remaining,
+		QueueMinutes: rhythm.QueueMinutes,
+		Queue:        planItems(items),
 		Now:          time.Now(),
 		Loc:          zoneOf(r),
 	}))
@@ -289,34 +287,41 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
+	manual, err := s.catalog.OwnedTitles(r.Context(), user.ID)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
 	queued := make([]map[string]any, 0, len(items))
 	for _, item := range items {
 		queued = append(queued, map[string]any{
-			"position": item.Position, "title": item.Name, "season": item.SeasonNumber,
+			"position": item.Position, "titleId": item.TitleID, "title": item.Name, "season": item.SeasonNumber,
 			"episodesLeft": item.RemainingEpisodes, "minutesLeft": item.RemainingMinutes,
 		})
 	}
 	watched := make([]map[string]any, 0, len(log))
 	for _, entry := range log {
-		row := map[string]any{"title": entry.TitleName, "season": entry.SeasonNumber, "episode": entry.EpisodeNumber, "episodeName": entry.EpisodeName, "minutes": entry.Minutes}
+		row := map[string]any{"titleId": entry.TitleID, "caughtUp": entry.Bulk, "title": entry.TitleName, "season": entry.SeasonNumber, "episode": entry.EpisodeNumber, "episodeName": entry.EpisodeName, "minutes": entry.Minutes}
 		if entry.Dated {
 			row["watchedAt"] = entry.At.UTC().Format(time.RFC3339)
 		}
 		watched = append(watched, row)
 	}
 	body, err := json.MarshalIndent(map[string]any{
-		"exportedAt":  time.Now().UTC().Format(time.RFC3339),
-		"account":     map[string]any{"login": account.Username, "name": account.DisplayName, "email": account.Email, "createdAt": account.Created.UTC().Format(time.RFC3339)},
-		"minutesADay": rhythm.DailyMinutes,
-		"queue":       queued,
-		"watched":     watched,
+		"exportedAt":   time.Now().UTC().Format(time.RFC3339),
+		"account":      map[string]any{"login": account.Username, "name": account.DisplayName, "email": account.Email, "createdAt": account.Created.UTC().Format(time.RFC3339)},
+		"minutesADay":  rhythm.DailyMinutes,
+		"queue":        queued,
+		"watched":      watched,
+		"manualTitles": cardsJSON(manual),
 	}, "", "  ")
 	if err != nil {
 		s.writeErr(w, apperr.Internal(err))
 		return
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="gloaming-`+account.Username+`.json"`)
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": "gloaming-" + account.Username + ".json"}))
 	w.WriteHeader(http.StatusOK)
 	w.Write(body)
 }

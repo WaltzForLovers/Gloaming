@@ -40,9 +40,22 @@ func FinishOffset(remaining, daily int) (int, bool) {
 // one that still has a known runtime. Finished and unknown titles are skipped.
 func RhythmOf(daily int, items []Item) Rhythm {
 	out := Rhythm{DailyMinutes: daily}
+	day, used := 0, 0
 	for _, item := range items {
-		minutes := knownMinutes(item)
-		if minutes <= 0 {
+		runtimes, _ := episodeRuntimes(item)
+		minutes := 0
+		for _, runtime := range runtimes {
+			if runtime <= 0 {
+				continue
+			}
+			if daily > 0 && startsNextDay(used, runtime, daily) {
+				day++
+				used = 0
+			}
+			used += runtime
+			minutes += runtime
+		}
+		if minutes == 0 {
 			continue
 		}
 		out.QueueMinutes += minutes
@@ -50,28 +63,10 @@ func RhythmOf(daily int, items []Item) Rhythm {
 			out.HasCurrent = true
 			out.CurrentTitle = item.Title
 			out.CurrentMinutes = minutes
+			out.CurrentOffset = day
 		}
 	}
 	out.HasQueue = out.QueueMinutes > 0
-	if offset, ok := FinishOffset(out.CurrentMinutes, daily); ok {
-		out.CurrentOffset = offset
-	}
-	if offset, ok := FinishOffset(out.QueueMinutes, daily); ok {
-		out.QueueOffset = offset
-	}
+	out.QueueOffset = day
 	return out
-}
-
-func knownMinutes(item Item) int {
-	runtimes, ok := episodeRuntimes(item)
-	if !ok {
-		return 0
-	}
-	minutes := 0
-	for _, runtime := range runtimes {
-		if runtime > 0 {
-			minutes += runtime
-		}
-	}
-	return minutes
 }

@@ -58,7 +58,7 @@ func TestUsersAndSessions(t *testing.T) {
 	}
 
 	expires := time.Now().Add(time.Hour).UTC()
-	if err := db.CreateSession(ctx, user.ID, "tok", expires); err != nil {
+	if err := db.CreateSession(ctx, user, "tok", expires); err != nil {
 		t.Fatal(err)
 	}
 	got, err := db.UserByToken(ctx, "tok", time.Now().UTC())
@@ -73,6 +73,12 @@ func TestUsersAndSessions(t *testing.T) {
 	}
 	if _, err := db.UserByToken(ctx, "tok", time.Now().UTC()); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("deleted: %v", err)
+	}
+	if err := db.ChangePassword(ctx, user.ID, user.PasswordHash, "new-hash", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CreateSession(ctx, user, "stale-login", expires); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("session from an old password: %v", err)
 	}
 }
 
@@ -320,6 +326,13 @@ func TestManualTitleStaysWithItsOwner(t *testing.T) {
 	if _, err := db.AddQueueItem(ctx, other.ID, saved.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("other user: %v", err)
 	}
+	episodes := seasons[0].Episodes
+	if err := db.SetWatched(ctx, other.ID, episodes[0].ID, true); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("single watch for another owner's card: %v", err)
+	}
+	if err := db.SetWatchedAs(ctx, other.ID, []int64{episodes[0].ID, episodes[1].ID}, true, true); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("bulk watch for another owner's card: %v", err)
+	}
 	item, err := db.AddQueueItem(ctx, owner.ID, saved.ID)
 	if err != nil || item.Title.Name != "Домашний вечер" || len(item.Remaining) != 3 {
 		t.Fatalf("%+v %v", item, err)
@@ -389,7 +402,7 @@ func TestWatchLogFinishedAndAccount(t *testing.T) {
 
 	later := time.Now().Add(time.Hour)
 	for _, token := range []string{"a", "b", "c"} {
-		if err := db.CreateSession(ctx, user.ID, token, later); err != nil {
+		if err := db.CreateSession(ctx, user, token, later); err != nil {
 			t.Fatal(err)
 		}
 	}

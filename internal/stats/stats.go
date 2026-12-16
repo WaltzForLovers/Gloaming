@@ -5,6 +5,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/WaltzForLovers/Gloaming/internal/plan"
 	"github.com/WaltzForLovers/Gloaming/internal/storage"
 )
 
@@ -20,6 +21,7 @@ type Input struct {
 	Seasons      int
 	Daily        int
 	QueueMinutes int
+	Queue        []plan.Item
 	Now          time.Time
 	Loc          *time.Location
 }
@@ -68,6 +70,7 @@ type Summary struct {
 	Year         []Day   `json:"year"`
 	Genres       []Genre `json:"genres"`
 	Pace         int     `json:"pace"`
+	PaceDays     int     `json:"paceDays"`
 	Daily        int     `json:"daily"`
 	QueueMinutes int     `json:"queueMinutes"`
 	Forecast     string  `json:"forecast"`
@@ -191,20 +194,24 @@ func Build(in Input) Summary {
 	}
 	if recent > 0 {
 		out.Pace = (recent + window - 1) / window
+		out.PaceDays = window
 	}
 	if in.QueueMinutes > 0 {
 		if out.Pace > 0 {
-			out.Forecast = finish(today, in.QueueMinutes, out.Pace)
+			out.Forecast = finish(today, in.Queue, in.QueueMinutes, out.Pace)
 		}
 		if in.Daily > 0 {
-			out.Planned = finish(today, in.QueueMinutes, in.Daily)
+			out.Planned = finish(today, in.Queue, in.QueueMinutes, in.Daily)
 		}
 	}
 	return out
 }
 
-func finish(today time.Time, remaining, perDay int) string {
-	offset := (remaining+perDay-1)/perDay - 1
+func finish(today time.Time, items []plan.Item, remaining, perDay int) string {
+	offset, _ := plan.FinishOffset(remaining, perDay)
+	if items != nil {
+		offset = plan.RhythmOf(perDay, items).QueueOffset
+	}
 	return today.AddDate(0, 0, max(offset, 0)).Format(dayLayout)
 }
 
@@ -244,6 +251,7 @@ func rankTitles(titles map[int64]*Title, order []int64) []Title {
 	return list
 }
 
+// dayOf keeps the local calendar date with a fixed-length day for arithmetic.
 func dayOf(t time.Time) time.Time {
-	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
 }

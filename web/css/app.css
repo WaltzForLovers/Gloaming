@@ -967,7 +967,8 @@ img.poster { -webkit-user-drag: none; }
   align-items: center;
   justify-content: center;
   flex-basis: 0;
-  min-width: 6px;
+  min-width: 0;
+  overflow: hidden;
   border-radius: 8px;
   color: var(--ink);
   font-size: 12px;
@@ -990,7 +991,7 @@ img.poster { -webkit-user-drag: none; }
   animation: fade 180ms var(--ease) both;
 }
 .plan-line:first-child { border-top: 0; }
-.plan-when { color: var(--accent); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.plan-when { overflow-wrap: anywhere; color: var(--accent); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .plan-line.is-extra .plan-when { color: var(--full); }
 .plan-copy { display: flex; flex-direction: column; min-width: 0; }
 .plan-copy .name { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

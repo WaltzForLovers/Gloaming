@@ -260,10 +260,10 @@ func TestRhythmOf(t *testing.T) {
 		{Title: "Later", Remaining: []int{30}},
 	}
 	got := RhythmOf(40, items)
-	if !got.HasCurrent || got.CurrentTitle != "Current" || got.CurrentMinutes != 180 || got.CurrentOffset != 4 {
+	if !got.HasCurrent || got.CurrentTitle != "Current" || got.CurrentMinutes != 180 || got.CurrentOffset != 2 {
 		t.Fatalf("current %+v", got)
 	}
-	if !got.HasQueue || got.QueueMinutes != 210 || got.QueueOffset != 5 || got.DailyMinutes != 40 {
+	if !got.HasQueue || got.QueueMinutes != 210 || got.QueueOffset != 3 || got.DailyMinutes != 40 {
 		t.Fatalf("queue %+v", got)
 	}
 

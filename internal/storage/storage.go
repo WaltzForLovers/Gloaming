@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -348,10 +349,15 @@ func (db *DB) UserByUsername(ctx context.Context, username string) (User, error)
 	return db.oneUser(ctx, `SELECT id, username, password_hash FROM users WHERE username = $1`, username)
 }
 
-func (db *DB) CreateSession(ctx context.Context, userID int64, token string, expires time.Time) error {
-	_, err := db.sql.ExecContext(ctx, `
-INSERT INTO sessions (token, user_id, expires_at, created_at) VALUES ($1, $2, $3, $4)`,
-		token, userID, expires.UTC(), time.Now().UTC())
+func (db *DB) CreateSession(ctx context.Context, user User, token string, expires time.Time) error {
+	var saved string
+	err := db.sql.QueryRowContext(ctx, `
+INSERT INTO sessions (token, user_id, expires_at, created_at)
+SELECT $2, id, $3, $4 FROM users WHERE id = $1 AND password_hash = $5 FOR SHARE
+RETURNING token`, user.ID, token, expires.UTC(), time.Now().UTC(), user.PasswordHash).Scan(&saved)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
 	return err
 }
 
@@ -460,7 +466,7 @@ FROM watched w
 JOIN episodes e ON e.id = w.episode_id
 JOIN seasons s ON s.id = e.season_id
 JOIN titles t ON t.id = s.title_id
-WHERE w.user_id = $1
+WHERE w.user_id = $1 AND (t.owner_id IS NULL OR t.owner_id = $1)
 ORDER BY w.watched_at DESC NULLS LAST, e.id DESC`, userID)
 	if err != nil {
 		return nil, err
@@ -506,6 +512,7 @@ FROM seasons s
 JOIN titles t ON t.id = s.title_id
 JOIN episodes e ON e.season_id = s.id
 LEFT JOIN watched w ON w.episode_id = e.id AND w.user_id = $1
+WHERE t.owner_id IS NULL OR t.owner_id = $1
 GROUP BY t.id, t.name, s.id, s.number, s.poster, t.poster, t.episode_count
 HAVING COUNT(e.id) > 0 AND COUNT(e.id) = COUNT(w.episode_id)
 ORDER BY MAX(w.watched_at) DESC NULLS LAST, t.name, s.number`, userID)
@@ -732,15 +739,15 @@ func (db *DB) ensureEpisodes(ctx context.Context, title Title) error {
 	if count > 0 {
 		return nil
 	}
-	n := title.EpisodeCount
-	if n < 1 {
-		n = 1
-	}
-	seeds := make([]EpisodeSeed, n)
+	return db.ReplaceEpisodes(ctx, title.ID, defaultEpisodes(title))
+}
+
+func defaultEpisodes(title Title) []EpisodeSeed {
+	seeds := make([]EpisodeSeed, max(1, title.EpisodeCount))
 	for i := range seeds {
 		seeds[i] = EpisodeSeed{SeasonNumber: 1, Number: i + 1, Runtime: title.AverageMinutes}
 	}
-	return db.ReplaceEpisodes(ctx, title.ID, seeds)
+	return seeds
 }
 
 func (db *DB) ReplaceEpisodes(ctx context.Context, titleID int64, seeds []EpisodeSeed) error {
@@ -753,6 +760,13 @@ func (db *DB) ReplaceEpisodes(ctx context.Context, titleID int64, seeds []Episod
 	}
 	defer tx.Rollback()
 
+	if err := replaceEpisodes(ctx, tx, titleID, seeds); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func replaceEpisodes(ctx context.Context, tx *sql.Tx, titleID int64, seeds []EpisodeSeed) error {
 	kept := make([]int64, 0, len(seeds))
 	seasons := map[int]int64{}
 	for _, seed := range seeds {
@@ -766,7 +780,7 @@ func (db *DB) ReplaceEpisodes(ctx context.Context, titleID int64, seeds []Episod
 		}
 		seasonID, ok := seasons[seasonNumber]
 		if !ok {
-			err = tx.QueryRowContext(ctx, `
+			err := tx.QueryRowContext(ctx, `
 INSERT INTO seasons (title_id, number, poster) VALUES ($1, $2, $3)
 ON CONFLICT (title_id, number) DO UPDATE SET
     poster = CASE WHEN EXCLUDED.poster <> '' THEN EXCLUDED.poster ELSE seasons.poster END
@@ -777,7 +791,7 @@ RETURNING id`, titleID, seasonNumber, seed.Poster).Scan(&seasonID)
 			seasons[seasonNumber] = seasonID
 		}
 		var episodeID int64
-		err = tx.QueryRowContext(ctx, `
+		err := tx.QueryRowContext(ctx, `
 INSERT INTO episodes (season_id, number, name, runtime_minutes)
 VALUES ($1, $2, $3, $4)
 ON CONFLICT (season_id, number) DO UPDATE SET
@@ -804,7 +818,7 @@ WHERE s.title_id = $1
   AND NOT EXISTS (SELECT 1 FROM queue_items q WHERE q.season_id = s.id)`, titleID); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return nil
 }
 
 func (db *DB) CreateManual(ctx context.Context, ownerID int64, title Title) (Title, error) {
@@ -822,9 +836,6 @@ func (db *DB) CreateManual(ctx context.Context, ownerID int64, title Title) (Tit
 		}
 		saved, err := db.insertManual(ctx, externalID, title)
 		if err == nil {
-			if err := db.ensureEpisodes(ctx, saved); err != nil {
-				return Title{}, err
-			}
 			return saved, nil
 		}
 		if !isUnique(err) {
@@ -836,13 +847,25 @@ func (db *DB) CreateManual(ctx context.Context, ownerID int64, title Title) (Tit
 }
 
 func (db *DB) insertManual(ctx context.Context, externalID int, title Title) (Title, error) {
-	err := db.sql.QueryRowContext(ctx, `
+	tx, err := db.sql.BeginTx(ctx, nil)
+	if err != nil {
+		return Title{}, err
+	}
+	defer tx.Rollback()
+
+	err = tx.QueryRowContext(ctx, `
 INSERT INTO titles (external_id, source, name, year, episode_count, average_minutes, poster, fetched_at, owner_id)
 VALUES ($1, $2, $3, $4, $5, $6, '', $7, $8)
 RETURNING id, external_id, source, name, year, episode_count, average_minutes, poster, owner_id`,
 		externalID, title.Source, title.Name, title.Year, title.EpisodeCount, title.AverageMinutes, time.Now().UTC(), title.OwnerID,
 	).Scan(&title.ID, &title.ExternalID, &title.Source, &title.Name, &title.Year, &title.EpisodeCount, &title.AverageMinutes, &title.Poster, &title.OwnerID)
-	return title, err
+	if err != nil {
+		return Title{}, err
+	}
+	if err := replaceEpisodes(ctx, tx, title.ID, defaultEpisodes(title)); err != nil {
+		return Title{}, err
+	}
+	return title, tx.Commit()
 }
 
 func (db *DB) ManualTitles(ctx context.Context, ownerID int64, query string) ([]Title, error) {
@@ -850,8 +873,8 @@ func (db *DB) ManualTitles(ctx context.Context, ownerID int64, query string) ([]
 SELECT id, external_id, source, name, year, episode_count, average_minutes, poster, owner_id
 FROM titles
 WHERE owner_id = $1 AND source = 'manual' AND name ILIKE $2 ESCAPE '\'
-ORDER BY name
-LIMIT 8`, ownerID, likeContains(query))
+ORDER BY name, id
+LIMIT CASE WHEN $3 THEN NULL ELSE 8 END`, ownerID, likeContains(query), query == "")
 	if err != nil {
 		return nil, err
 	}
@@ -948,22 +971,7 @@ ORDER BY s.number, e.number`, titleID, userID)
 }
 
 func (db *DB) SetWatched(ctx context.Context, userID, episodeID int64, on bool) error {
-	var exists int64
-	err := db.sql.QueryRowContext(ctx, `SELECT id FROM episodes WHERE id = $1`, episodeID).Scan(&exists)
-	if errors.Is(err, sql.ErrNoRows) {
-		return ErrNotFound
-	}
-	if err != nil {
-		return err
-	}
-	if on {
-		_, err = db.sql.ExecContext(ctx, `
-INSERT INTO watched (user_id, episode_id, watched_at, bulk) VALUES ($1, $2, $3, FALSE)
-ON CONFLICT DO NOTHING`, userID, episodeID, time.Now().UTC())
-		return err
-	}
-	_, err = db.sql.ExecContext(ctx, `DELETE FROM watched WHERE user_id = $1 AND episode_id = $2`, userID, episodeID)
-	return err
+	return db.SetWatchedAs(ctx, userID, []int64{episodeID}, on, false)
 }
 
 func (db *DB) SetWatchedMany(ctx context.Context, userID int64, episodeIDs []int64, on bool) error {
@@ -987,7 +995,12 @@ func (db *DB) SetWatchedAs(ctx context.Context, userID int64, episodeIDs []int64
 	}
 	defer tx.Rollback()
 	var found int
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM episodes WHERE id = ANY($1::bigint[])`, unique).Scan(&found); err != nil {
+	if err := tx.QueryRowContext(ctx, `
+SELECT COUNT(*)
+FROM episodes e
+JOIN seasons s ON s.id = e.season_id
+JOIN titles t ON t.id = s.title_id
+WHERE e.id = ANY($1::bigint[]) AND (t.owner_id IS NULL OR t.owner_id = $2)`, unique, userID).Scan(&found); err != nil {
 		return err
 	}
 	if found != len(unique) {
@@ -996,7 +1009,7 @@ func (db *DB) SetWatchedAs(ctx context.Context, userID int64, episodeIDs []int64
 	if on {
 		_, err = tx.ExecContext(ctx, `
 INSERT INTO watched (user_id, episode_id, watched_at, bulk) SELECT $1, unnest($2::bigint[]), $3, $4
-ON CONFLICT DO NOTHING`, userID, unique, time.Now().UTC(), bulk && len(unique) > 1)
+ON CONFLICT DO NOTHING`, userID, unique, time.Now().UTC(), bulk)
 	} else {
 		_, err = tx.ExecContext(ctx, `DELETE FROM watched WHERE user_id = $1 AND episode_id = ANY($2::bigint[])`, userID, unique)
 	}
@@ -1026,6 +1039,9 @@ func (db *DB) AddSeason(ctx context.Context, userID, seasonID int64) (QueueRow, 
 		return QueueRow{}, err
 	}
 	defer tx.Rollback()
+	if err := lockQueue(ctx, tx, userID); err != nil {
+		return QueueRow{}, err
+	}
 
 	var owner sql.NullInt64
 	err = tx.QueryRowContext(ctx, `
@@ -1080,6 +1096,9 @@ func (db *DB) AddAllSeasons(ctx context.Context, userID, titleID int64) ([]Queue
 		return nil, err
 	}
 	defer tx.Rollback()
+	if err := lockQueue(ctx, tx, userID); err != nil {
+		return nil, err
+	}
 	var position int
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(position), 0) FROM queue_items WHERE user_id = $1`, userID).Scan(&position); err != nil {
 		return nil, err
@@ -1182,37 +1201,53 @@ func (db *DB) MoveQueueItem(ctx context.Context, userID, itemID int64, delta int
 		return err
 	}
 	defer tx.Rollback()
+	if err := lockQueue(ctx, tx, userID); err != nil {
+		return err
+	}
 
-	var position int
-	err = tx.QueryRowContext(ctx, `SELECT position FROM queue_items WHERE id = $1 AND user_id = $2`, itemID, userID).Scan(&position)
-	if errors.Is(err, sql.ErrNoRows) {
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM queue_items WHERE user_id = $1 ORDER BY position, id`, userID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	from := slices.Index(ids, itemID)
+	if from < 0 {
 		return ErrNotFound
 	}
-	if err != nil {
-		return err
+	to := from + max(-from, min(delta, len(ids)-1-from))
+	if to < from {
+		copy(ids[to+1:from+1], ids[to:from])
+	} else if to > from {
+		copy(ids[from:to], ids[from+1:to+1])
 	}
-	neighborPos := position + delta
-	if neighborPos < 1 {
-		return nil
-	}
-	var neighborID int64
-	err = tx.QueryRowContext(ctx, `SELECT id FROM queue_items WHERE user_id = $1 AND position = $2`, userID, neighborPos).Scan(&neighborID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `UPDATE queue_items SET position = -1 WHERE id = $1`, itemID); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `UPDATE queue_items SET position = $1 WHERE id = $2`, position, neighborID); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `UPDATE queue_items SET position = $1 WHERE id = $2`, neighborPos, itemID); err != nil {
+	ids[to] = itemID
+	if _, err := tx.ExecContext(ctx, `
+UPDATE queue_items q SET position = ordered.position
+FROM unnest($1::bigint[]) WITH ORDINALITY AS ordered(id, position)
+WHERE q.id = ordered.id AND q.position <> ordered.position`, ids); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+func lockQueue(ctx context.Context, tx *sql.Tx, userID int64) error {
+	var locked int64
+	err := tx.QueryRowContext(ctx, `SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE`, userID).Scan(&locked)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	return err
 }
 
 func (db *DB) DeleteQueueItem(ctx context.Context, userID, itemID int64) error {
@@ -1221,6 +1256,9 @@ func (db *DB) DeleteQueueItem(ctx context.Context, userID, itemID int64) error {
 		return err
 	}
 	defer tx.Rollback()
+	if err := lockQueue(ctx, tx, userID); err != nil {
+		return err
+	}
 
 	var position int
 	err = tx.QueryRowContext(ctx, `SELECT position FROM queue_items WHERE id = $1 AND user_id = $2`, itemID, userID).Scan(&position)
@@ -1425,6 +1463,32 @@ func (db *DB) SetEmail(ctx context.Context, userID int64, email string) error {
 		return ErrNotFound
 	}
 	return nil
+}
+
+func (db *DB) ChangePassword(ctx context.Context, userID int64, oldHash, newHash, keepToken string) error {
+	tx, err := db.sql.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	var updated int64
+	err = tx.QueryRowContext(ctx, `
+UPDATE users SET password_hash = $3 WHERE id = $1 AND password_hash = $2
+RETURNING id`, userID, oldHash, newHash).Scan(&updated)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = $1 AND token <> $2`, userID, keepToken); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM resets WHERE user_id = $1`, userID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (db *DB) SetPassword(ctx context.Context, userID int64, passwordHash string) error {

@@ -103,6 +103,13 @@ func TestSearchEmptyAndUnavailable(t *testing.T) {
 	}
 }
 
+func TestSearchReportsUnavailableAnimeWhenOtherCatalogsFindNothing(t *testing.T) {
+	svc := New(openDB(t), &fakeClient{}).WithAnime(&fakeAnime{err: errors.New("anime offline")})
+	if _, err := svc.Search(context.Background(), "only anime"); apperr.From(err).Code != apperr.CodeCatalogUnavailable {
+		t.Fatalf("search with a failed source: %v", err)
+	}
+}
+
 func TestSearchStopsAtTenAndOnTimeout(t *testing.T) {
 	db := openDB(t)
 	shows := make([]Show, 12)
@@ -141,6 +148,19 @@ func TestSearchSavesFilmsWhenShowCatalogTimesOut(t *testing.T) {
 	}
 	if len(cards) != 1 || cards[0].Name != "How to Train Your Dragon" || cards[0].ID == 0 {
 		t.Fatalf("%+v", cards)
+	}
+}
+
+func TestSearchRanksExactFilmBeforeFuzzySeries(t *testing.T) {
+	shows := &fakeClient{shows: map[string][]Show{
+		"inception": {{ID: 1, Name: "Deception", Year: 2018}},
+	}}
+	films := &fakeFilms{films: map[string][]Show{
+		"inception": {{ID: 2, Name: "Inception", Year: 2010, Runtime: 148}},
+	}}
+	cards, err := New(openDB(t), shows).WithFilms(films).Search(context.Background(), "inception")
+	if err != nil || len(cards) != 2 || cards[0].Name != "Inception" {
+		t.Fatalf("exact film match: %+v, %v", cards, err)
 	}
 }
 

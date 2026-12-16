@@ -124,12 +124,15 @@ func (s *Service) List(ctx context.Context, userID int64) ([]Item, error) {
 	return items, nil
 }
 
-func (s *Service) Move(ctx context.Context, userID, itemID int64, direction string) error {
+func (s *Service) Move(ctx context.Context, userID, itemID int64, direction string, steps int) error {
 	delta, err := deltaOf(direction)
 	if err != nil {
 		return err
 	}
-	err = s.db.MoveQueueItem(ctx, userID, itemID, delta)
+	if steps < 1 {
+		return apperr.Validation("Move by at least one position.")
+	}
+	err = s.db.MoveQueueItem(ctx, userID, itemID, delta*steps)
 	if errors.Is(err, storage.ErrNotFound) {
 		return apperr.NotFound()
 	}

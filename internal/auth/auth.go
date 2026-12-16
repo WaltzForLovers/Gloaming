@@ -189,7 +189,10 @@ func (s *Service) Login(ctx context.Context, name, password string) (string, Use
 	if err != nil {
 		return "", User{}, apperr.Internal(err)
 	}
-	if err := s.db.CreateSession(ctx, stored.ID, token, s.now().Add(sessionLength)); err != nil {
+	if err := s.db.CreateSession(ctx, stored, token, s.now().Add(sessionLength)); err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			return "", User{}, apperr.InvalidCredentials()
+		}
 		return "", User{}, apperr.Internal(err)
 	}
 	return token, User{ID: stored.ID, Username: stored.Username}, nil
@@ -227,22 +230,23 @@ func (s *Service) SetName(ctx context.Context, userID int64, name string) (strin
 	return name, nil
 }
 
-func (s *Service) checkPassword(ctx context.Context, userID int64, password string) error {
+func (s *Service) checkPassword(ctx context.Context, userID int64, password string) (string, error) {
 	hash, err := s.db.PasswordHash(ctx, userID)
 	if errors.Is(err, storage.ErrNotFound) {
-		return apperr.Unauthorized()
+		return "", apperr.Unauthorized()
 	}
 	if err != nil {
-		return apperr.Internal(err)
+		return "", apperr.Internal(err)
 	}
 	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) != nil {
-		return apperr.Validation("The current password is wrong.")
+		return "", apperr.Validation("The current password is wrong.")
 	}
-	return nil
+	return hash, nil
 }
 
 func (s *Service) ChangePassword(ctx context.Context, userID int64, keepToken, current, next string) error {
-	if err := s.checkPassword(ctx, userID, current); err != nil {
+	oldHash, err := s.checkPassword(ctx, userID, current)
+	if err != nil {
 		return err
 	}
 	if err := validate("reset_ok", next); err != nil {
@@ -255,10 +259,10 @@ func (s *Service) ChangePassword(ctx context.Context, userID int64, keepToken, c
 	if err != nil {
 		return apperr.Internal(err)
 	}
-	if err := s.db.SetPassword(ctx, userID, string(hash)); err != nil {
-		return apperr.Internal(err)
-	}
-	if err := s.db.DeleteOtherSessions(ctx, userID, keepToken); err != nil {
+	if err := s.db.ChangePassword(ctx, userID, oldHash, string(hash), keepToken); err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			return apperr.Validation("The current password is wrong.")
+		}
 		return apperr.Internal(err)
 	}
 	return nil
@@ -284,7 +288,7 @@ func (s *Service) SignOutOthers(ctx context.Context, userID int64, keepToken str
 }
 
 func (s *Service) DeleteAccount(ctx context.Context, userID int64, password string) error {
-	if err := s.checkPassword(ctx, userID, password); err != nil {
+	if _, err := s.checkPassword(ctx, userID, password); err != nil {
 		return err
 	}
 	if err := s.db.DeleteUser(ctx, userID); err != nil {

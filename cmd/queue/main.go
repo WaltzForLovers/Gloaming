@@ -44,7 +44,10 @@ func main() {
 		catalogURL = "https://api.tvmaze.com"
 	}
 	shows := catalog.NewHTTPClient(catalogURL)
-	films := catalog.NewWikidata("https://www.wikidata.org", "https://en.wikipedia.org")
+	var films *catalog.Wikidata
+	if os.Getenv("GLOAMING_WIKIDATA") != "off" {
+		films = catalog.NewWikidata("https://www.wikidata.org", "https://en.wikipedia.org")
+	}
 	animeURL := os.Getenv("GLOAMING_ANILIST")
 	if animeURL == "" {
 		animeURL = "https://graphql.anilist.co"
@@ -64,7 +67,9 @@ func main() {
 			log.Printf("redis: %v", err)
 		} else {
 			shows.WithCache(cache)
-			films.WithCache(cache)
+			if films != nil {
+				films.WithCache(cache)
+			}
 			if anime != nil {
 				anime.WithCache(cache)
 			}
@@ -91,7 +96,10 @@ func main() {
 	if smtpAddr != "off" {
 		sender = mail.Open(smtpAddr, from)
 	}
-	svc := catalog.New(db, shows).WithFilms(films).UseMail(sender)
+	svc := catalog.New(db, shows).UseMail(sender)
+	if films != nil {
+		svc.WithFilms(films)
+	}
 	if anime != nil {
 		svc.WithAnime(anime)
 	}

@@ -123,23 +123,32 @@ func TestProfileFlow(t *testing.T) {
 	if status, _ := post(t, ann, srv.URL+"/api/password/change", `{"current":"password1","password":"weakpassword"}`); status != http.StatusBadRequest {
 		t.Fatalf("weak new %d", status)
 	}
+	if status, _ := post(t, phone, srv.URL+"/api/login", `{"username":"ann","password":"password1"}`); status != http.StatusOK {
+		t.Fatalf("sign in again on second device: %d", status)
+	}
 	if status, body := post(t, ann, srv.URL+"/api/password/change", `{"current":"password1","password":"better-pass2"}`); status != http.StatusNoContent {
 		t.Fatalf("change %d %s", status, body)
 	}
 	if status, _ := get(t, ann, srv.URL+"/api/me"); status != http.StatusOK {
 		t.Fatalf("current session dropped: %d", status)
 	}
+	if status, _ := get(t, phone, srv.URL+"/api/me"); status != http.StatusUnauthorized {
+		t.Fatalf("second device still signed in after password change: %d", status)
+	}
 	if status, _ := post(t, client(), srv.URL+"/api/login", `{"username":"ann","password":"password1"}`); status != http.StatusUnauthorized {
 		t.Fatalf("old password still works: %d", status)
 	}
 
+	if status, body := post(t, ann, srv.URL+"/api/titles", `{"name":"Private film","year":2024,"episodeCount":1,"averageMinutes":90}`); status != http.StatusCreated {
+		t.Fatalf("create manual title %d %s", status, body)
+	}
 	resp, err := ann.Get(srv.URL + "/api/export")
 	if err != nil {
 		t.Fatal(err)
 	}
 	exported, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || !strings.Contains(resp.Header.Get("Content-Disposition"), "gloaming-ann.json") || !strings.Contains(string(exported), `"episodeName": "Pilot"`) {
+	if resp.StatusCode != http.StatusOK || !strings.Contains(resp.Header.Get("Content-Disposition"), "gloaming-ann.json") || !strings.Contains(string(exported), `"episodeName": "Pilot"`) || !strings.Contains(string(exported), `"name": "Private film"`) || resp.Header.Get("Cache-Control") != "no-store" {
 		t.Fatalf("export %d %s", resp.StatusCode, exported)
 	}
 

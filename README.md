@@ -179,7 +179,7 @@ marks, in the viewer's time zone.
 | Proxy and TLS | Caddy 2 |
 | Mail in development | Mailpit |
 | Metrics | Prometheus |
-| CI | GitHub Actions, `go test ./...` |
+| CI | GitHub Actions, Go integration tests and Playwright |
 
 ## Getting started
 
@@ -190,7 +190,7 @@ You need Go 1.25 and a running PostgreSQL. Redis, Kafka, and mail are optional.
 ```bash
 git clone https://github.com/WaltzForLovers/Gloaming.git
 cd Gloaming
-go run ./cmd/queue
+GLOAMING_REDIS=off GLOAMING_KAFKA=off GLOAMING_SMTP=off go run ./cmd/queue
 ```
 
 Open <http://127.0.0.1:8080> and create an account. On first launch the app creates the `gloaming`
@@ -222,6 +222,21 @@ go test ./...
 The storage tests create a throwaway database next to the default one. `GLOAMING_TEST_DSN` points them
 elsewhere.
 
+The browser tests run the same Go app against PostgreSQL and a local TVMaze fixture. They check
+search, planning, watch history, and undo on desktop and a mobile viewport. Use a disposable
+database because the suite creates test accounts and queue data.
+
+```bash
+cd tests/browser
+npm ci
+npx playwright install chromium
+GLOAMING_BROWSER_DSN='postgres://127.0.0.1/gloaming_browser?sslmode=disable' npx playwright test
+```
+
+For a quick walkthrough, add a three-episode title with 40 minutes per episode. At 60 minutes
+a day, the week and finish date both show three viewing days. Build a 90-minute plan, mark its
+two episodes watched, then open Profile → Activity and undo the sitting.
+
 ## Configuration
 
 Everything is set through environment variables. All of them are optional.
@@ -231,6 +246,7 @@ Everything is set through environment variables. All of them are optional.
 | `SLATE_ADDR` | `127.0.0.1:8080` | Address the server listens on |
 | `GLOAMING_DSN` | `postgres://127.0.0.1/gloaming?sslmode=disable` | PostgreSQL connection |
 | `SLATE_CATALOG` | `https://api.tvmaze.com` | Series catalog |
+| `GLOAMING_WIKIDATA` | on | `off` runs without the Wikidata film catalog |
 | `GLOAMING_ANILIST` | `https://graphql.anilist.co` | Anime catalog; `off` turns anime off |
 | `GLOAMING_REDIS` | `redis://127.0.0.1:6379/0` | Cache and rate limits; `off` runs without them |
 | `GLOAMING_KAFKA` | `127.0.0.1:9092` | Event bus; `off` keeps the workers in the process |

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"html"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -262,22 +263,18 @@ answered:
 			filmsFound.err = context.DeadlineExceeded
 		}
 	}
-	var anime []Show
+	var animeFound found
 	if s.anime != nil {
 		select {
-		case got := <-animeCh:
-			if got.err == nil {
-				anime = got.shows
-			}
+		case animeFound = <-animeCh:
 		case <-time.After(s.grace):
+			animeFound.err = context.DeadlineExceeded
 		case <-ctx.Done():
+			animeFound.err = ctx.Err()
 		}
 		animeCancel()
 	}
 	shows, showErr := showsFound.shows, showsFound.err
-	if showErr != nil && (filmsFound.err != nil || len(filmsFound.shows) == 0) && len(anime) == 0 {
-		return nil, apperr.CatalogUnavailable().WithCause(showErr)
-	}
 	var episodes [][]Episode
 	var epErrs []error
 	if showErr != nil {
@@ -292,13 +289,16 @@ answered:
 		epCancel()
 	}
 	if filmsFound.err != nil {
-		if len(shows) == 0 && len(anime) == 0 {
-			return nil, apperr.CatalogUnavailable().WithCause(filmsFound.err)
-		}
 		filmsFound.shows = nil
 	}
-	merged := mergeResults(shows, episodes, epErrs, filmsFound.shows, anime)
+	if animeFound.err != nil {
+		animeFound.shows = nil
+	}
+	merged := mergeResults(query, shows, episodes, epErrs, filmsFound.shows, animeFound.shows)
 	if len(merged) == 0 {
+		if err := errors.Join(showErr, filmsFound.err, animeFound.err); err != nil {
+			return nil, apperr.CatalogUnavailable().WithCause(err)
+		}
 		return nil, apperr.TitleNotFound()
 	}
 
@@ -380,19 +380,17 @@ func (s *Service) fetchEpisodes(ctx context.Context, shows []Show) ([][]Episode,
 	return episodes, errs
 }
 
-func mergeResults(shows []Show, episodes [][]Episode, errs []error, films, anime []Show) []mergedShow {
-	films = interleave(freshAnime(anime, shows), films)
-	if len(shows) > 0 && len(films) > 5 {
-		films = films[:5]
+func mergeResults(query string, shows []Show, episodes [][]Episode, errs []error, films, anime []Show) []mergedShow {
+	exact := func(show Show) bool {
+		return sameName(query, show.Name) || sameName(query, show.Alias)
 	}
-	if len(films) > searchLimit {
-		films = films[:searchLimit]
+	others := interleave(freshAnime(anime, shows), films)
+	sort.SliceStable(others, func(i, j int) bool { return exact(others[i]) && !exact(others[j]) })
+	if len(shows) > 0 && len(others) > 5 {
+		others = others[:5]
 	}
-	room := searchLimit - len(films)
-	if len(shows) > room {
-		shows = shows[:room]
-	}
-	out := make([]mergedShow, 0, len(shows)+len(films))
+	others = others[:min(len(others), searchLimit)]
+	out := make([]mergedShow, 0, len(shows)+len(others))
 	for i, show := range shows {
 		if show.Source == "" {
 			show.Source = sourceTVMaze
@@ -404,12 +402,15 @@ func mergeResults(shows []Show, episodes [][]Episode, errs []error, films, anime
 		}
 		out = append(out, mergedShow{show: show, episodes: eps, slow: slow})
 	}
-	for _, film := range films {
-		if film.Source == "" {
-			film.Source = sourceWikidata
+	sort.SliceStable(out, func(i, j int) bool { return exact(out[i].show) && !exact(out[j].show) })
+	out = out[:min(len(out), searchLimit-len(others))]
+	for _, show := range others {
+		if show.Source == "" {
+			show.Source = sourceWikidata
 		}
-		out = append(out, mergedShow{show: film})
+		out = append(out, mergedShow{show: show})
 	}
+	sort.SliceStable(out, func(i, j int) bool { return exact(out[i].show) && !exact(out[j].show) })
 	return out
 }
 
@@ -418,7 +419,7 @@ func freshAnime(anime, shows []Show) []Show {
 	for _, item := range anime {
 		taken := false
 		for _, show := range shows {
-			sameYear := item.Year == 0 || show.Year == 0 || item.Year == show.Year
+			sameYear := item.Year > 0 && item.Year == show.Year
 			if sameYear && (sameName(item.Name, show.Name) || sameName(item.Alias, show.Name)) {
 				taken = true
 				break
@@ -599,6 +600,14 @@ func (s *Service) FindManual(ctx context.Context, userID int64, query string) ([
 	if utf8.RuneCountInString(query) < 2 {
 		return nil, nil
 	}
+	return s.manualCards(ctx, userID, query)
+}
+
+func (s *Service) OwnedTitles(ctx context.Context, userID int64) ([]Card, error) {
+	return s.manualCards(ctx, userID, "")
+}
+
+func (s *Service) manualCards(ctx context.Context, userID int64, query string) ([]Card, error) {
 	titles, err := s.db.ManualTitles(ctx, userID, query)
 	if err != nil {
 		return nil, apperr.Internal(err)
