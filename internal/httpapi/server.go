@@ -527,12 +527,17 @@ func (s *server) moveQueue(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct {
 		Direction string `json:"direction"`
+		Steps     *int   `json:"steps"`
 	}
 	if err := readJSON(w, r, &body); err != nil {
 		s.writeErr(w, err)
 		return
 	}
-	if err := s.queue.Move(r.Context(), user.ID, id, body.Direction); err != nil {
+	steps := 1
+	if body.Steps != nil {
+		steps = *body.Steps
+	}
+	if err := s.queue.Move(r.Context(), user.ID, id, body.Direction, steps); err != nil {
 		s.writeErr(w, err)
 		return
 	}

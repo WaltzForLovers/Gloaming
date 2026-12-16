@@ -66,3 +66,22 @@ func TestBuildWithNothingWatched(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+func TestPaceUsesCalendarDaysAcrossDaylightSaving(t *testing.T) {
+	loc, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := time.Date(2026, 3, 8, 1, 0, 0, 0, loc)
+	now := time.Date(2026, 3, 9, 12, 0, 0, 0, loc)
+	got := Build(Input{
+		Now: now,
+		Loc: loc,
+		Watches: []storage.Watch{
+			{At: first, Dated: true, Minutes: 60},
+		},
+	})
+	if got.Pace != 30 || got.Today != 0 || got.Since != "2026-03-08" {
+		t.Fatalf("pace %d, today %d, since %s", got.Pace, got.Today, got.Since)
+	}
+}

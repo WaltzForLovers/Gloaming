@@ -58,7 +58,7 @@ func TestUsersAndSessions(t *testing.T) {
 	}
 
 	expires := time.Now().Add(time.Hour).UTC()
-	if err := db.CreateSession(ctx, user.ID, "tok", expires); err != nil {
+	if err := db.CreateSession(ctx, user, "tok", expires); err != nil {
 		t.Fatal(err)
 	}
 	got, err := db.UserByToken(ctx, "tok", time.Now().UTC())
@@ -73,6 +73,12 @@ func TestUsersAndSessions(t *testing.T) {
 	}
 	if _, err := db.UserByToken(ctx, "tok", time.Now().UTC()); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("deleted: %v", err)
+	}
+	if err := db.ChangePassword(ctx, user.ID, user.PasswordHash, "new-hash", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CreateSession(ctx, user, "stale-login", expires); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("session from an old password: %v", err)
 	}
 }
 
@@ -396,7 +402,7 @@ func TestWatchLogFinishedAndAccount(t *testing.T) {
 
 	later := time.Now().Add(time.Hour)
 	for _, token := range []string{"a", "b", "c"} {
-		if err := db.CreateSession(ctx, user.ID, token, later); err != nil {
+		if err := db.CreateSession(ctx, user, token, later); err != nil {
 			t.Fatal(err)
 		}
 	}

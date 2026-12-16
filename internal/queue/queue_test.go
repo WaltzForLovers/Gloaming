@@ -45,7 +45,7 @@ func TestQueueOrder(t *testing.T) {
 		t.Fatalf("%+v", rows)
 	}
 
-	if err := svc.Move(ctx, user.ID, added.ID, "up"); err != nil {
+	if err := svc.Move(ctx, user.ID, added.ID, "up", 1); err != nil {
 		t.Fatal(err)
 	}
 	rows, err = svc.List(ctx, user.ID)
@@ -55,10 +55,10 @@ func TestQueueOrder(t *testing.T) {
 	if rows[0].Name != "Second" || rows[1].Name != "First" {
 		t.Fatalf("after up %+v", rows)
 	}
-	if err := svc.Move(ctx, user.ID, rows[0].ID, "up"); err != nil {
+	if err := svc.Move(ctx, user.ID, rows[0].ID, "up", 1); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.Move(ctx, user.ID, rows[1].ID, "sideways"); apperr.From(err).Code != apperr.CodeValidation {
+	if err := svc.Move(ctx, user.ID, rows[1].ID, "sideways", 1); apperr.From(err).Code != apperr.CodeValidation {
 		t.Fatal(err)
 	}
 	rows, err = svc.List(ctx, user.ID)
@@ -69,7 +69,30 @@ func TestQueueOrder(t *testing.T) {
 		t.Fatalf("top stayed %+v", rows)
 	}
 
-	if err := svc.Move(ctx, other.ID, rows[0].ID, "down"); apperr.From(err).Code != apperr.CodeNotFound {
+	third := mustTitle(t, db, 3, "Third")
+	if _, err := svc.Add(ctx, user.ID, third.ID); err != nil {
+		t.Fatal(err)
+	}
+	secondID := rows[0].ID
+	if err := svc.Move(ctx, user.ID, secondID, "down", 2); err != nil {
+		t.Fatal(err)
+	}
+	rows, err = svc.List(ctx, user.ID)
+	if err != nil || len(rows) != 3 || rows[0].Name != "First" || rows[1].Name != "Third" || rows[2].ID != secondID || rows[2].Position != 3 {
+		t.Fatalf("multi-step move: %+v %v", rows, err)
+	}
+	if err := svc.Remove(ctx, user.ID, rows[1].ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Move(ctx, user.ID, secondID, "up", 1); err != nil {
+		t.Fatal(err)
+	}
+	rows, err = svc.List(ctx, user.ID)
+	if err != nil || len(rows) != 2 || rows[0].ID != secondID {
+		t.Fatalf("restored queue: %+v %v", rows, err)
+	}
+
+	if err := svc.Move(ctx, other.ID, rows[0].ID, "down", 1); apperr.From(err).Code != apperr.CodeNotFound {
 		t.Fatalf("foreign: %v", err)
 	}
 	if err := svc.Remove(ctx, user.ID, rows[0].ID); err != nil {

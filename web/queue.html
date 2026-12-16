@@ -64,13 +64,13 @@
           <span class="rhythm-hint"></span>
         </form>
       </div>
-      <div class="alert"><div><p></p></div></div>
-      <section class="plan">
+      <div class="alert" role="alert"><div><p></p></div></div>
+      <section class="plan" inert>
         <div class="plan-inner">
           <div class="plan-head">
             <div class="plan-tabs" role="tablist" aria-label="Plan">
               <button class="plan-tab is-active" type="button" role="tab" aria-selected="true" data-view="today">Today</button>
-              <button class="plan-tab" type="button" role="tab" aria-selected="false" data-view="week">This week</button>
+              <button class="plan-tab" type="button" role="tab" aria-selected="false" tabindex="-1" data-view="week">This week</button>
             </div>
             <p class="plan-total"></p>
           </div>
@@ -82,7 +82,7 @@
             <div class="plan-hints"></div>
             <div class="plan-actions">
               <button class="ghost plan-done" type="button">Mark as watched</button>
-              <span class="plan-note"></span>
+              <span class="plan-note" role="status"></span>
             </div>
           </div>
           <div class="plan-view" data-view="week" hidden>

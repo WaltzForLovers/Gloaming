@@ -6,3 +6,7 @@
 *.test
 *.out
 dump.rdb
+
+/tests/browser/node_modules/
+/tests/browser/test-results/
+/tests/browser/playwright-report/

@@ -516,7 +516,8 @@ function runtimeLine(item) {
     if (!item.average) return "runtime unknown";
     return formatMinutes(item.average);
   }
-  return item.episodes + " " + seriesWord(item.episodes) + ", " + item.average + " min on average";
+  const count = item.episodes ? item.episodes + " " + seriesWord(item.episodes) : "Episode count unknown";
+  return count + " · " + (item.average ? item.average + " min on average" : "runtime unknown");
 }
 
 function mountDetail(root, item, queued) {
@@ -534,7 +535,7 @@ function mountDetail(root, item, queued) {
       </div>
     </div>`;
   root.querySelector(".detail-poster").append(posterNode(item, "poster-lg"));
-  root.querySelector(".facts").textContent = item.year + " · " + runtimeLine(item);
+  root.querySelector(".facts").textContent = [item.year || "", runtimeLine(item)].filter(Boolean).join(" · ");
   const blurb = root.querySelector(".blurb");
   if (item.about) blurb.textContent = item.about;
   else blurb.remove();
@@ -550,10 +551,9 @@ function readStart() {
   }
 }
 
-function startOptions() {
+function startOptions(now) {
   const out = [{ value: "", label: "Any time" }, { value: "now", label: "Now" }];
-  const now = new Date();
-  const first = Math.ceil((now.getHours() * 60 + now.getMinutes() + 1) / 30) * 30;
+  const first = firstStartSlot(now);
   for (let step = 0; step < 48; step += 1) {
     const minutes = (first + step * 30) % 1440;
     out.push({ value: String(minutes), label: clockOf(minutes), hint: first + step * 30 >= 1440 ? "tomorrow" : "" });
@@ -561,19 +561,29 @@ function startOptions() {
   return out;
 }
 
-function startMinutes(value) {
+function firstStartSlot(now) {
+  return (Math.floor((now.getHours() * 60 + now.getMinutes()) / 30) + 1) * 30;
+}
+
+function startMinutes(value, optionsDate) {
   if (value === "now") {
     const now = new Date();
     return Math.ceil((now.getHours() * 60 + now.getMinutes()) / 5) * 5;
   }
   if (value === "" || value == null) return null;
   const minutes = Number(value);
-  return Number.isInteger(minutes) ? minutes : null;
+  if (!Number.isInteger(minutes) || minutes < 0 || minutes >= 1440) return null;
+  return minutes < firstStartSlot(optionsDate) ? minutes + 1440 : minutes;
 }
 
 function clockOf(minutes) {
   const day = ((minutes % 1440) + 1440) % 1440;
   return clock.format(new Date(2000, 0, 1, Math.floor(day / 60), day % 60));
+}
+
+function scheduledClock(minutes) {
+  const offset = Math.floor(minutes / 1440);
+  return clockOf(minutes) + (offset === 1 ? " (tomorrow)" : offset > 1 ? " (+" + offset + " days)" : "");
 }
 
 function offsetLabel(minutes) {
@@ -607,6 +617,7 @@ function clearError() {
   const alert = document.querySelector(".alert");
   if (!alert) return;
   alert.classList.remove("show");
+  alert.querySelector("p").textContent = "";
 }
 
 function setBusy(button, on) {
@@ -789,6 +800,7 @@ function bindProfile(user) {
   let period = ["week", "month", "weeks"].includes(readPeriod()) ? readPeriod() : "week";
   let showAllDone = false;
   let completedList = [];
+  let undoingWatch = false;
 
   const picker = dropdown({
     kind: "select",
@@ -972,7 +984,7 @@ function bindProfile(user) {
     box.replaceChildren();
     const s = summary;
     if (!s.queueMinutes) {
-      box.append(emptyNote("The queue is empty, so there is nothing to forecast."));
+      box.append(emptyNote("Queue something with a known runtime to see a forecast."));
       return;
     }
     const line = (label, value, hint) => {
@@ -994,7 +1006,8 @@ function bindProfile(user) {
     left.className = "forecast-left";
     left.textContent = formatMinutes(s.queueMinutes) + " left in the queue";
     box.append(left);
-    if (s.forecast) line("At your real pace", dayShort.format(parseDay(s.forecast)), "about " + s.pace + " min a day over the last two weeks");
+    if (s.forecast) line("At your real pace", dayShort.format(parseDay(s.forecast)),
+      "about " + s.pace + " min a day over " + s.paceDays + " " + plural(s.paceDays, "day", "days"));
     else line("At your real pace", "—", "mark a few episodes and this fills in");
     if (s.planned) line("With your plan", dayShort.format(parseDay(s.planned)), s.daily + " min a day");
     else {
@@ -1054,14 +1067,19 @@ function bindProfile(user) {
       undo.className = "text-btn recent-undo";
       undo.textContent = "Undo";
       undo.addEventListener("click", async () => {
+        if (undoingWatch) return;
+        undoingWatch = true;
+        clearError();
         setBusy(undo, true);
         try {
           await api("/api/episodes/watched", { method: "POST", body: { ids: entry.ids, watched: false } });
           row.classList.add("is-leaving");
           await Promise.all([loadStats(), loadHistory()]);
         } catch (err) {
-          setBusy(undo, false);
           if (!gone(err)) showError(err.message);
+        } finally {
+          undoingWatch = false;
+          setBusy(undo, false);
         }
       });
       side.append(when, undo);
@@ -1230,7 +1248,16 @@ function bindProfile(user) {
   };
   loadProfile().catch(fail);
   loadStats().catch(fail);
-  loadHistory().catch(fail);
+  loadHistory().catch((err) => {
+    fail(err);
+    if (!gone(err)) {
+      const message = document.createElement("li");
+      message.className = "panel-empty";
+      message.textContent = "Could not load watch history. Reload to try again.";
+      document.querySelector(".recent").replaceChildren(message);
+      document.querySelector(".completed").replaceChildren(emptyNote(message.textContent));
+    }
+  });
 }
 
 function bindSettings(user) {
@@ -1601,6 +1628,12 @@ function bindSearch() {
 
   form.q.addEventListener("input", () => {
     clearTimeout(timer);
+    seq += 1;
+    setBusy(form.querySelector("button"), false);
+    hits.replaceChildren();
+    clearFilters();
+    hideManual();
+    clearError();
     timer = setTimeout(() => runSearch(false), 220);
   });
 
@@ -1839,7 +1872,7 @@ function bindSearch() {
     clearFilters();
     showSkeletons();
     const button = form.querySelector("button");
-    if (fromSubmit) setBusy(button, true);
+    setBusy(button, true);
     try {
       const data = await api("/api/titles?q=" + encodeURIComponent(query));
       if (token !== seq) return;
@@ -1868,7 +1901,7 @@ function bindSearch() {
         showManual("The catalog did not answer. You can add your own card: year, episode count, and minutes per episode.");
       }
     } finally {
-      if (token === seq && fromSubmit) setBusy(button, false);
+      if (token === seq) setBusy(button, false);
     }
   }
 
@@ -1905,7 +1938,7 @@ function bindSearch() {
     hit.querySelector(".hit-name").textContent = item.name;
     hit.querySelector(".hit-meta").textContent = item.assembling
       ? (item.year ? item.year + " · " : "") + "assembling"
-      : item.year + " · " + kindOf(item);
+      : [item.year || "", kindOf(item)].filter(Boolean).join(" · ");
     mountDetail(hit.querySelector(".fold-inner"), item, isQueued);
     return hit;
   }
@@ -1950,12 +1983,13 @@ function bindQueue() {
   let windowMinutes = 0;
   let planView = "today";
   let marked = false;
+  const optionsDate = new Date();
   const startPicker = dropdown({
     kind: "select",
     className: "start-picker",
     placeholder: "Any time",
     value: readStart(),
-    items: startOptions(),
+    items: startOptions(optionsDate),
     onSelect: (value) => {
       try {
         sessionStorage.setItem("gloaming.start", value);
@@ -2279,14 +2313,9 @@ function bindQueue() {
   }
 
   async function shift(id, direction, steps) {
-    let latest = null;
-    for (let i = 0; i < steps; i += 1) {
-      latest = await api("/api/queue/" + id, { method: "PATCH", body: { direction } });
-    }
-    if (latest) {
-      items = (latest.items || []).map(mapItem);
-      rhythm = latest.rhythm;
-    }
+    const latest = await api("/api/queue/" + id, { method: "PATCH", body: { direction, steps } });
+    items = (latest.items || []).map(mapItem);
+    rhythm = latest.rhythm;
   }
 
   function hideUndo() {
@@ -2377,9 +2406,9 @@ function bindQueue() {
   function paintEvening(animate) {
     const { all, spent } = tonightPicks();
     const left = Math.max(0, windowMinutes - spent);
-    const start = startMinutes(startPicker.value);
+    const start = startMinutes(startPicker.value, optionsDate);
     const total = plan.querySelector(".plan-total");
-    total.textContent = evening ? formatMinutes(windowMinutes) + (start == null ? "" : " · " + clockOf(start) + " → " + clockOf(start + spent)) : "";
+    total.textContent = evening ? formatMinutes(windowMinutes) + (start == null ? "" : " · " + scheduledClock(start) + " → " + scheduledClock(start + spent)) : "";
 
     const track = plan.querySelector(".timebar-track");
     track.replaceChildren();
@@ -2422,7 +2451,7 @@ function bindQueue() {
       if (animate && !reduce) row.style.animationDelay = Math.min(index, 8) * 40 + "ms";
       const when = document.createElement("span");
       when.className = "plan-when";
-      when.textContent = start == null ? offsetLabel(pick.start) : clockOf(start + pick.start);
+      when.textContent = start == null ? offsetLabel(pick.start) : scheduledClock(start + pick.start);
       const poster = posterNode({ name: pick.title, poster: pick.poster }, "poster-sm");
       const copy = document.createElement("span");
       copy.className = "plan-copy";
@@ -2504,6 +2533,7 @@ function bindQueue() {
       windowMinutes = time.hours * 60 + time.minutes;
       paintEvening(animateLines);
       plan.classList.add("open");
+      plan.inert = false;
       if (planView === "week") loadWeek();
     } catch (err) {
       if (request === planRequest && !gone(err)) showError(err.message);
@@ -2590,13 +2620,22 @@ function bindQueue() {
     note.textContent = "At " + formatMinutes(data.daily) + " a day. An episode never splits across days; a long one gets a day to itself.";
   }
 
-  plan.querySelectorAll(".plan-tab").forEach((tab) => {
+  const planTabs = [...plan.querySelectorAll(".plan-tab")];
+  planTabs.forEach((tab, index) => {
+    tab.addEventListener("keydown", (event) => {
+      const target = { ArrowLeft: 1 - index, ArrowRight: 1 - index, Home: 0, End: 1 }[event.key];
+      if (target == null) return;
+      event.preventDefault();
+      planTabs[target].click();
+      planTabs[target].focus();
+    });
     tab.addEventListener("click", () => {
       planView = tab.dataset.view;
-      plan.querySelectorAll(".plan-tab").forEach((t) => {
+      planTabs.forEach((t) => {
         const on = t === tab;
         t.classList.toggle("is-active", on);
         t.setAttribute("aria-selected", String(on));
+        t.tabIndex = on ? 0 : -1;
       });
       plan.querySelectorAll(".plan-view").forEach((view) => {
         view.hidden = view.dataset.view !== planView;
@@ -2610,6 +2649,7 @@ function bindQueue() {
     if (!all.length || marked || markingPlan || busy) return;
     const request = planRequest;
     const button = plan.querySelector(".plan-done");
+    busy = true;
     markingPlan = true;
     setBusy(button, true);
     try {
@@ -2625,6 +2665,7 @@ function bindQueue() {
       if (!gone(err)) showError(err.message);
     } finally {
       markingPlan = false;
+      busy = false;
       setBusy(button, false);
       paintEvening(false);
     }
@@ -2866,7 +2907,7 @@ function bindQueue() {
     busy = true;
     try {
       const created = await api("/api/queue", { method: "POST", body: snapshot.seasonId ? { seasonId: snapshot.seasonId } : { titleId: snapshot.titleId } });
-      const steps = created.position - 1 - snapshot.index;
+      const steps = Math.max(0, created.position - 1 - snapshot.index);
       if (steps > 0) await shift(created.id, "up", steps);
       else await reload();
       render();

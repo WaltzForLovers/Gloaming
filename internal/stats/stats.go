@@ -70,6 +70,7 @@ type Summary struct {
 	Year         []Day   `json:"year"`
 	Genres       []Genre `json:"genres"`
 	Pace         int     `json:"pace"`
+	PaceDays     int     `json:"paceDays"`
 	Daily        int     `json:"daily"`
 	QueueMinutes int     `json:"queueMinutes"`
 	Forecast     string  `json:"forecast"`
@@ -193,6 +194,7 @@ func Build(in Input) Summary {
 	}
 	if recent > 0 {
 		out.Pace = (recent + window - 1) / window
+		out.PaceDays = window
 	}
 	if in.QueueMinutes > 0 {
 		if out.Pace > 0 {
@@ -249,6 +251,7 @@ func rankTitles(titles map[int64]*Title, order []int64) []Title {
 	return list
 }
 
+// dayOf keeps the local calendar date with a fixed-length day for arithmetic.
 func dayOf(t time.Time) time.Time {
-	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
 }
