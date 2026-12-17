@@ -5,6 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Gloaming — Queue</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <script>
+    try {
+      document.documentElement.dataset.theme = localStorage.getItem('gloaming.theme') === 'light' ? 'light' : 'dark';
+      document.documentElement.lang = ['en','ru','fr','de','it','es','pl','ko','ja'].includes(localStorage.getItem('gloaming.locale')) ? localStorage.getItem('gloaming.locale') : 'en';
+    } catch { document.documentElement.dataset.theme = 'dark'; }
+  </script>
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body data-page="queue">
@@ -63,10 +69,6 @@
           <section class="plan" inert>
             <div class="plan-inner">
               <div class="plan-head">
-                <div class="plan-tabs" role="tablist" aria-label="Plan">
-                  <button class="plan-tab is-active" type="button" role="tab" aria-selected="true" data-view="today">Today</button>
-                  <button class="plan-tab" type="button" role="tab" aria-selected="false" tabindex="-1" data-view="week">This week</button>
-                </div>
                 <p class="plan-total"></p>
               </div>
               <div class="plan-view" data-view="today">
@@ -80,28 +82,31 @@
                   <span class="plan-note" role="status"></span>
                 </div>
               </div>
-              <div class="plan-view" data-view="week" hidden>
-                <ol class="week"></ol>
-                <p class="week-note"></p>
-              </div>
             </div>
           </section>
         </div>
         <section class="schedule-card" aria-labelledby="schedule-heading">
           <div class="schedule-head">
             <h2 id="schedule-heading">Weekly schedule</h2>
-            <button class="text-btn open-week" type="button">View next 7 days</button>
+            <span class="calendar-range"></span>
           </div>
-          <ol class="schedule-summary" aria-label="Viewing time by day"></ol>
+          <ol class="schedule-summary" aria-label="Next seven days"></ol>
+          <ol class="week" aria-label="Selected day"></ol>
+          <p class="week-note" role="status"></p>
           <details class="schedule-editor">
             <summary>Edit schedule</summary>
             <form class="rhythm">
-              <div class="schedule-templates">
-                <button class="ghost" type="button" data-template="uniform">Same every day</button>
-                <button class="ghost" type="button" data-template="weekend">Weekdays / weekend</button>
+              <div class="schedule-templates" aria-label="Select days">
+                <button class="text-btn" type="button" data-days="all">Every day</button>
+                <button class="text-btn" type="button" data-days="weekdays">Weekdays</button>
+                <button class="text-btn" type="button" data-days="weekend">Weekend</button>
               </div>
-              <div class="schedule-fields"></div>
-              <p class="schedule-help">Enter hours and minutes. Use zero for a day off.</p>
+              <div class="schedule-fields" role="group" aria-label="Days to edit"></div>
+              <div class="schedule-duration" role="group" aria-label="Viewing time">
+                <label>Hours<input name="budgetHours" inputmode="numeric" placeholder="0" autocomplete="off"></label>
+                <label>Minutes<input name="budgetMinutes" inputmode="numeric" placeholder="0" autocomplete="off"></label>
+              </div>
+              <p class="schedule-help">Set hours, minutes, or both. Leave both at zero for a day off.</p>
               <button type="submit" class="primary">Save schedule</button>
               <span class="schedule-status" role="status"></span>
             </form>
@@ -120,22 +125,11 @@
       <p class="letter" hidden></p>
       <h2 class="section-title">Up next</h2>
       <ol class="queue"></ol>
-      <section class="picks queue-recommendations" aria-labelledby="queue-picks-title" hidden>
-        <h2 class="section-title" id="queue-picks-title">Recommendations</h2>
-        <div class="pick-list"></div>
-        <button class="ghost pick-more" type="button" hidden>Next picks <span aria-hidden="true">→</span></button>
-      </section>
     </div>
     <section class="empty-gate">
       <div class="empty-card">
         <p class="lede">The queue is empty.</p>
         <a class="primary" href="search.html">Find a film or a series</a>
-      </div>
-      <div class="start">
-        <p class="start-label">Start with one of these</p>
-        <p class="shelf-error" hidden></p>
-        <div class="shelf"></div>
-        <div class="start-open" hidden></div>
       </div>
     </section>
   </main>
@@ -144,6 +138,7 @@
     <p></p>
     <button class="text-btn" id="undo" type="button">Undo</button>
   </div>
+  <script src="js/preferences.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

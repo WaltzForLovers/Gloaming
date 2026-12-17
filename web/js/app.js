@@ -1,4 +1,7 @@
 const EASE = "cubic-bezier(0.2, 0, 0, 1)";
+const locale = window.gloamingPreferences?.locale || "en";
+const t = (text) => window.gloamingPreferences?.t(text) || text;
+const tf = (text, values) => t(text).replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ""));
 const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const tryQueries = [
   "Frieren", "Severance", "The Bear", "Dune", "Arcane", "Shogun", "Fallout", "Succession",
@@ -45,12 +48,12 @@ async function api(path, options) {
       credentials: "same-origin",
     });
   } catch {
-    throw new Error("Could not reach the program.");
+    throw new Error(t("Could not reach the program."));
   }
   if (response.status === 204) return null;
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const error = new Error((data.error && data.error.message) || "Something went wrong. Try again.");
+    const error = new Error(t((data.error && data.error.message) || "Something went wrong. Try again."));
     error.status = response.status;
     error.code = data.error && data.error.code;
     throw error;
@@ -323,19 +326,69 @@ function loadGenre(genre) {
   return genreCache.get(genre);
 }
 
+function revealItems(items, { distance = 6, stagger = 0 } = {}) {
+  if (reduce) return;
+  items.forEach((item, index) => {
+    item.animate(
+      [{ opacity: 0, transform: "translateY(" + distance + "px)" }, { opacity: 1, transform: "translateY(0)" }],
+      { duration: 230, delay: Math.min(index, 5) * stagger, easing: "cubic-bezier(.2,.7,.25,1)", fill: "backwards" }
+    );
+  });
+}
+
+function mediaType(card) {
+  if ((card.genres || []).includes("Anime")) return "anime";
+  return card.kind === "film" ? "film" : "series";
+}
+
+function localReason(reason) {
+  if (reason.startsWith("Popular in ")) return t("Popular in") + " " + t(reason.slice(11));
+  const liked = /^Like "([^"]+)": (.+)$/.exec(reason);
+  if (liked) return t("Like") + ' "' + liked[1] + '": ' + liked[2].split(", ").map(t).join(", ");
+  return t(reason);
+}
+
+function mediaFilters(onSelect) {
+  const group = document.createElement("div");
+  group.className = "media-filters";
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", "Title type");
+  for (const [type, label] of [["", "All types"], ["anime", "Anime"], ["series", "Series"], ["film", "Films"]]) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "filter";
+    button.textContent = label;
+    button.setAttribute("aria-pressed", String(!type));
+    button.onclick = () => {
+      for (const item of group.children) item.setAttribute("aria-pressed", String(item === button));
+      onSelect(type);
+    };
+    group.append(button);
+  }
+  return group;
+}
+
 function paintPicks(list, cards) {
   const every = cards || [];
   const size = 6;
   const more = list.parentElement && list.parentElement.querySelector(".pick-more");
-  const genres = pickGenres;
+  const expanding = Boolean(more?.closest(".queue-recommendations"));
+  const genres = pickGenres.filter((name) => name !== "Anime");
   let genre = readPickGenre();
   if (!genres.includes(genre)) genre = "";
+  if (expanding && genre && list.dataset.expandedGenre === genre) return;
+  let visible = expanding && list.dataset.expandedGenre === genre ? Number(list.dataset.visible) || size : size;
+  let type = "";
   let all = every;
   let token = 0;
   const choose = (name, keepPage) => {
     genre = name;
     rememberPickGenre(genre);
-    if (!keepPage) start = 0;
+    if (!keepPage) {
+      start = 0;
+      visible = size;
+    }
+    if (expanding) list.dataset.expandedGenre = genre;
     paintChips();
     const mine = ++token;
     if (!genre) {
@@ -353,6 +406,7 @@ function paintPicks(list, cards) {
     }).catch((err) => {
       if (mine !== token) return;
       list.classList.remove("is-loading");
+      if (expanding) delete list.dataset.expandedGenre;
       if (!gone(err)) showError(err.message);
     });
   };
@@ -393,44 +447,73 @@ function paintPicks(list, cards) {
       chips.append(more.el);
     }
   };
-  const draw = () => {
-    rememberPickPage(start);
-    const shown = all.slice(start, start + size);
+  const draw = (append = false) => {
+    if (!expanding) rememberPickPage(start);
+    const matching = all.filter((card) => !type || mediaType(card) === type);
+    const shown = expanding ? matching.slice(0, visible) : matching.slice(start, start + size);
+    if (expanding) {
+      list.dataset.expandedGenre = genre;
+      list.dataset.visible = visible;
+    }
     list.dataset.pickSig = genre + "|" + start + ":" + shown.map((card) => card.titleId || card.id).join(",");
-    list.replaceChildren();
-    shown.forEach((card) => {
+    const previous = append ? list.children.length : 0;
+    if (!append) list.replaceChildren();
+    shown.slice(previous).forEach((card) => {
       const link = document.createElement("a");
       link.className = "pick";
       link.href = "title.html?id=" + (card.titleId || card.id);
       link.append(posterNode(card, "poster-shelf"));
       const name = document.createElement("span");
       name.className = "pick-name";
-      name.textContent = card.name + (card.year ? " · " + card.year : "");
-      link.append(name);
+      name.textContent = card.name;
+      const meta = document.createElement("span");
+      meta.className = "pick-meta";
+      meta.textContent = [card.year, t({anime: "Anime", film: "Film", series: "Series"}[mediaType(card)])].filter(Boolean).join(" · ");
+      link.append(name, meta);
       if (card.reason) {
         const why = document.createElement("span");
         why.className = "pick-why";
-        why.textContent = card.reason.split("\":")[0] + (card.reason.includes("\":") ? "\"" : "");
-        link.title = card.reason;
+        why.textContent = localReason(card.reason).split("\":")[0] + (card.reason.includes("\":") ? "\"" : "");
+        link.title = localReason(card.reason);
         link.append(why);
       }
       list.append(link);
     });
-    if (more) more.hidden = all.length <= size;
+    if (more) more.hidden = matching.length <= (expanding ? visible : size);
+    const empty = list.parentElement.querySelector(".pick-empty");
+    if (empty) {
+      empty.hidden = matching.length > 0;
+      empty.textContent = matching.length ? "" : "No recommendations match these filters.";
+    }
+    if (append) {
+      revealItems([...list.children].slice(previous), { distance: 9, stagger: 26 });
+      list.children[previous]?.focus({ preventScroll: true });
+    }
   };
   if (more) {
     more.onclick = () => {
+      if (expanding) {
+        visible += size * 2;
+        draw(true);
+        return;
+      }
       start += size;
       if (start >= all.length) start = 0;
       draw();
     };
   }
+  list.parentElement.querySelector(".pick-types")?.replaceChildren(mediaFilters((value) => {
+    type = value;
+    visible = size;
+    draw();
+  }));
   if (genre) {
     if ((list.dataset.pickSig || "").startsWith(genre + "|") && list.children.length) return;
     choose(genre, true);
     return;
   }
-  const shown = all.slice(start, start + size);
+  if (expanding) start = 0;
+  const shown = all.slice(start, start + (expanding ? visible : size));
   const signature = "|" + start + ":" + shown.map((card) => card.titleId || card.id).join(",");
   if (list.dataset.pickSig === signature && list.children.length) return;
   paintChips();
@@ -446,39 +529,48 @@ function kindOf(item) {
 }
 
 function plural(n, one, other) {
-  return n === 1 ? one : other;
+  const forms = {
+    ru: { day: ["день", "дня", "дней"], episode: ["эпизод", "эпизода", "эпизодов"], season: ["сезон", "сезона", "сезонов"], film: ["фильм", "фильма", "фильмов"] },
+    pl: { day: ["dzień", "dni", "dni"], episode: ["odcinek", "odcinki", "odcinków"], season: ["sezon", "sezony", "sezonów"], film: ["film", "filmy", "filmów"] },
+  };
+  const endings = forms[locale]?.[one];
+  if (endings) {
+    const category = new Intl.PluralRules(locale).select(n);
+    return endings[category === "one" ? 0 : category === "few" ? 1 : 2];
+  }
+  return t(n === 1 ? one : other);
 }
 
 function formatMinutes(total) {
-  if (total < 60) return total + " min";
+  if (total < 60) return total + " " + t("min");
   const hours = Math.floor(total / 60);
   const minutes = total % 60;
-  return minutes ? hours + " hr " + minutes + " min" : hours + " hr";
+  return minutes ? hours + " " + t("hr") + " " + minutes + " " + t("min") : hours + " " + t("hr");
 }
 
 function finishDay(offset) {
   const date = new Date();
   date.setHours(12, 0, 0, 0);
   date.setDate(date.getDate() + offset);
-  let small = date.toLocaleDateString("en-US", { weekday: "long" });
-  if (offset === 0) return { big: "Today", small };
-  if (offset === 1) return { big: "Tomorrow", small };
+  let small = date.toLocaleDateString(locale, { weekday: "long" });
+  if (offset === 0) return { big: t("Today"), small };
+  if (offset === 1) return { big: t("Tomorrow"), small };
   if (date.getFullYear() !== new Date().getFullYear()) small += ", " + date.getFullYear();
-  return { big: date.toLocaleDateString("en-US", { month: "short", day: "numeric" }), small };
+  return { big: date.toLocaleDateString(locale, { month: "short", day: "numeric" }), small };
 }
 
 function rhythmParts(rows, rhythm) {
   const unknown = rows.some(runtimeUnknown);
   if (!rhythm.hasCurrent) {
-    if (!unknown) return { text: "Everything in the queue is already watched." };
-    return { text: "Nothing in the queue has a runtime to count yet." };
+    if (!unknown) return { text: t("Everything in the queue is already watched.") };
+    return { text: t("Nothing in the queue has a runtime to count yet.") };
   }
-  if (!rhythm.hasDates) return { text: "Set a viewing schedule to see your finish dates." };
+  if (!rhythm.hasDates) return { text: t("Set a viewing schedule to see your finish dates.") };
   const tiles = [];
-  if (rhythm.currentScheduled) tiles.push(Object.assign({ label: "Season ends", name: rhythm.currentTitle }, finishDay(rhythm.currentOffset)));
-  if (rhythm.queueScheduled) tiles.push(Object.assign({ label: "Queue ends", name: "Based on your schedule" }, finishDay(rhythm.queueOffset)));
-  return { tiles, text: !rhythm.queueScheduled ? "Set a recurring schedule to forecast the rest of the queue." :
-    unknown ? "Titles without a runtime are left out." : "" };
+  if (rhythm.currentScheduled) tiles.push(Object.assign({ label: t("Season ends"), name: rhythm.currentTitle }, finishDay(rhythm.currentOffset)));
+  if (rhythm.queueScheduled) tiles.push(Object.assign({ label: t("Queue ends"), name: t("Based on your schedule") }, finishDay(rhythm.queueOffset)));
+  return { tiles, text: !rhythm.queueScheduled ? t("Set a recurring schedule to forecast the rest of the queue.") :
+    unknown ? t("Titles without a runtime are left out.") : "" };
 }
 
 function runtimeUnknown(item) {
@@ -499,11 +591,11 @@ function seriesWord(n) {
 
 function runtimeLine(item) {
   if (item.kind === "film") {
-    if (!item.average) return "runtime unknown";
+    if (!item.average) return t("runtime unknown");
     return formatMinutes(item.average);
   }
-  const count = item.episodes ? item.episodes + " " + seriesWord(item.episodes) : "Episode count unknown";
-  return count + " · " + (item.average ? item.average + " min on average" : "runtime unknown");
+  const count = item.episodes ? item.episodes + " " + seriesWord(item.episodes) : t("Episode count unknown");
+  return count + " · " + (item.average ? item.average + " " + t("min on average") : t("runtime unknown"));
 }
 
 function mountDetail(root, item, queued) {
@@ -595,7 +687,7 @@ function readTime(form) {
 function showError(text) {
   const alert = document.querySelector(".alert");
   if (!alert) return;
-  alert.querySelector("p").textContent = text;
+  alert.querySelector("p").textContent = t(text);
   alert.classList.add("show");
 }
 
@@ -726,12 +818,12 @@ function bindAuth(mode) {
   });
 }
 
-const dayShort = new Intl.DateTimeFormat("en", { month: "short", day: "numeric" });
-const dayLong = new Intl.DateTimeFormat("en", { month: "long", day: "numeric", year: "numeric" });
-const dayYear = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" });
-const weekdayShort = new Intl.DateTimeFormat("en", { weekday: "short" });
-const weekdayLong = new Intl.DateTimeFormat("en", { weekday: "long" });
-const clock = new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit" });
+const dayShort = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" });
+const dayLong = new Intl.DateTimeFormat(locale, { month: "long", day: "numeric", year: "numeric" });
+const dayYear = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", year: "numeric" });
+const weekdayShort = new Intl.DateTimeFormat(locale, { weekday: "short" });
+const weekdayLong = new Intl.DateTimeFormat(locale, { weekday: "long" });
+const clock = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" });
 
 function parseDay(value) {
   const [year, month, day] = String(value).split("-").map(Number);
@@ -739,9 +831,9 @@ function parseDay(value) {
 }
 
 function hoursLabel(minutes) {
-  if (minutes < 60) return minutes + " min";
+  if (minutes < 60) return minutes + " " + t("min");
   const hours = minutes / 60;
-  return (hours >= 10 ? Math.round(hours) : Math.round(hours * 10) / 10) + " hr";
+  return new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(hours >= 10 ? Math.round(hours) : Math.round(hours * 10) / 10) + " " + t("hr");
 }
 
 function agoLabel(iso) {
@@ -749,8 +841,8 @@ function agoLabel(iso) {
   const now = new Date();
   const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const days = Math.round((midnight(now) - midnight(at)) / 86400000);
-  if (days <= 0) return "Today, " + clock.format(at);
-  if (days === 1) return "Yesterday, " + clock.format(at);
+  if (days <= 0) return t("Today") + ", " + clock.format(at);
+  if (days === 1) return t("Yesterday") + ", " + clock.format(at);
   if (days < 7) return weekdayLong.format(at);
   return at.getFullYear() === now.getFullYear() ? dayShort.format(at) : dayYear.format(at);
 }
@@ -815,7 +907,7 @@ function bindProfile(user) {
     document.querySelector(".profile-name").textContent = shown;
     document.querySelector(".avatar-lg").textContent = initialOf(shown);
     const since = profile.createdAt ? dayLong.format(new Date(profile.createdAt)) : "";
-    document.querySelector(".profile-sub").textContent = "@" + profile.login + (since ? " · with Gloaming since " + since : "");
+    document.querySelector(".profile-sub").textContent = "@" + profile.login + (since ? " · " + t("with Gloaming since") + " " + since : "");
     paintAccount({ name: shown, username: profile.login });
   }
 
@@ -834,13 +926,13 @@ function bindProfile(user) {
   function paintTiles() {
     const s = summary;
     const target = s.weekTarget;
-    tile("tile-week", s.weekMinutes ? formatMinutes(s.weekMinutes) : "0 min",
-      target ? "of " + formatMinutes(target) + " planned" : (s.today ? formatMinutes(s.today) + " today" : "Nothing yet this week"),
+    tile("tile-week", s.weekMinutes ? formatMinutes(s.weekMinutes) : formatMinutes(0),
+      target ? t("of") + " " + formatMinutes(target) + " " + t("planned") : (s.today ? formatMinutes(s.today) + " " + t("today") : t("Nothing yet this week")),
       target ? Math.min(100, Math.round((s.weekMinutes / target) * 100)) : null);
     tile("tile-streak", s.streak + " " + plural(s.streak, "day", "days"),
-      s.bestStreak > s.streak ? "Best: " + s.bestStreak + " " + plural(s.bestStreak, "day", "days") : (s.streak ? "Your best so far" : "Watch something to start one"));
+      s.bestStreak > s.streak ? t("Best:") + " " + s.bestStreak + " " + plural(s.bestStreak, "day", "days") : (s.streak ? t("Your best so far") : t("Watch something to start one")));
     tile("tile-total", hoursLabel(s.totalMinutes),
-      s.episodes + " " + plural(s.episodes, "episode", "episodes") + (s.caughtUp ? " · " + hoursLabel(s.caughtUp) + " caught up" : ""));
+      s.episodes + " " + plural(s.episodes, "episode", "episodes") + (s.caughtUp ? " · " + hoursLabel(s.caughtUp) + " " + t("caught up") : ""));
     tile("tile-done", s.seasons + " " + plural(s.seasons, "season", "seasons"),
       s.films + " " + plural(s.films, "film", "films"));
   }
@@ -860,8 +952,8 @@ function bindProfile(user) {
       col.className = "chart-col";
       const day = parseDay(point.date);
       const last = index === points.length - 1;
-      const name = weekly ? "Week of " + dayShort.format(day) : weekdayShort.format(day) + ", " + dayShort.format(day);
-      col.title = name + " · " + (point.minutes ? formatMinutes(point.minutes) : "nothing");
+      const name = weekly ? t("Week of") + " " + dayShort.format(day) : weekdayShort.format(day) + ", " + dayShort.format(day);
+      col.title = name + " · " + (point.minutes ? formatMinutes(point.minutes) : t("nothing"));
       const bar = document.createElement("div");
       bar.className = "chart-bar" + (last ? " is-now" : "") + (point.minutes === 0 ? " is-zero" : "");
       bar.style.setProperty("--h", Math.max(point.minutes ? 3 : 0, Math.round((point.minutes / top) * 100)) + "%");
@@ -882,21 +974,21 @@ function bindProfile(user) {
       line.className = "chart-goal";
       line.style.setProperty("--g", Math.round((goal / top) * 100) + "%");
       const tag = document.createElement("span");
-      tag.textContent = "plan " + hoursLabel(goal);
+      tag.textContent = t("plan") + " " + hoursLabel(goal);
       line.append(tag);
       chart.append(line);
     }
     const total = points.reduce((sum, p) => sum + p.minutes, 0);
-    chart.setAttribute("aria-label", "Watching time, " + picker.value + ": " + formatMinutes(total || 0));
+    chart.setAttribute("aria-label", t("Watching time") + ", " + picker.value + ": " + formatMinutes(total || 0));
     if (!total) {
-      note.textContent = "Nothing marked in this period yet. Episodes you mark as watched show up here; whole seasons marked at once count as caught up.";
+      note.textContent = t("Nothing marked in this period yet. Episodes you mark as watched show up here; whole seasons marked at once count as caught up.");
       return;
     }
     const best = points.reduce((a, b) => (b.minutes > a.minutes ? b : a));
     const average = Math.round(total / points.length);
     note.textContent = weekly
-      ? formatMinutes(total) + " in 12 weeks · about " + formatMinutes(average) + " a week · best: week of " + dayShort.format(parseDay(best.date))
-      : formatMinutes(total) + " · about " + formatMinutes(average) + " a day · best: " + weekdayShort.format(parseDay(best.date)) + ", " + dayShort.format(parseDay(best.date)) + " (" + formatMinutes(best.minutes) + ")";
+      ? formatMinutes(total) + " " + t("in 12 weeks") + " · " + t("about") + " " + formatMinutes(average) + " " + t("a week") + " · " + t("best: week of") + " " + dayShort.format(parseDay(best.date))
+      : formatMinutes(total) + " · " + t("about") + " " + formatMinutes(average) + " " + t("a day") + " · " + t("best:") + " " + weekdayShort.format(parseDay(best.date)) + ", " + dayShort.format(parseDay(best.date)) + " (" + formatMinutes(best.minutes) + ")";
   }
 
   function paintHeat() {
@@ -916,7 +1008,7 @@ function bindProfile(user) {
           const tag = document.createElement("span");
           tag.className = "heat-month";
           tag.style.gridColumn = String(w + 1);
-          tag.textContent = parseDay(first.date).toLocaleString("en", { month: "short" });
+          tag.textContent = parseDay(first.date).toLocaleString(locale, { month: "short" });
           box.append(tag);
         }
         lastMonth = month;
@@ -931,10 +1023,10 @@ function bindProfile(user) {
       cell.className = "heat-cell l" + level;
       cell.style.gridColumn = String(Math.floor(index / 7) + 1);
       cell.style.gridRow = String((index % 7) + 2);
-      cell.title = dayShort.format(parseDay(day.date)) + " · " + (day.minutes ? formatMinutes(day.minutes) : "nothing");
+      cell.title = dayShort.format(parseDay(day.date)) + " · " + (day.minutes ? formatMinutes(day.minutes) : t("nothing"));
       box.append(cell);
     });
-    box.setAttribute("aria-label", active + " " + plural(active, "day", "days") + " with something watched in the last year");
+    box.setAttribute("aria-label", active + " " + plural(active, "day", "days") + " " + t("with something watched in the last year"));
     box.parentElement.scrollLeft = box.parentElement.scrollWidth;
   }
 
@@ -990,23 +1082,27 @@ function bindProfile(user) {
     };
     const left = document.createElement("p");
     left.className = "forecast-left";
-    left.textContent = formatMinutes(s.queueMinutes) + " left in the queue";
+    left.textContent = formatMinutes(s.queueMinutes) + " " + t("left in the queue");
     box.append(left);
     if (s.forecast) line("At your real pace", dayShort.format(parseDay(s.forecast)),
-      "about " + s.pace + " min a day over " + s.paceDays + " " + plural(s.paceDays, "day", "days"));
+      t("about") + " " + s.pace + " " + t("min a day over") + " " + s.paceDays + " " + plural(s.paceDays, "day", "days"));
     else line("At your real pace", "—", "mark a few episodes and this fills in");
     if (s.planned) line("With your plan", dayShort.format(parseDay(s.planned)), "based on your viewing schedule");
     else {
       const tip = document.createElement("p");
       tip.className = "forecast-tip";
-      tip.innerHTML = 'Set a <a href="queue.html">weekly schedule</a> on the queue to compare with a plan.';
+      tip.append(document.createTextNode(t("Set a") + " "));
+      const link = document.createElement("a");
+      link.href = "queue.html";
+      link.textContent = t("weekly schedule");
+      tip.append(link, document.createTextNode(" " + t("on the queue to compare with a plan.")));
       box.append(tip);
     }
     if (s.forecast && s.planned) {
       const gap = Math.round((parseDay(s.forecast) - parseDay(s.planned)) / 86400000);
       const verdict = document.createElement("p");
       verdict.className = "forecast-verdict" + (gap > 0 ? " is-late" : " is-early");
-      verdict.textContent = gap === 0 ? "Right on plan." : Math.abs(gap) + " " + plural(Math.abs(gap), "day", "days") + (gap > 0 ? " behind the plan." : " ahead of the plan.");
+      verdict.textContent = gap === 0 ? t("Right on plan.") : Math.abs(gap) + " " + plural(Math.abs(gap), "day", "days") + " " + (gap > 0 ? t("behind the plan.") : t("ahead of the plan."));
       box.append(verdict);
     }
   }
@@ -1036,8 +1132,8 @@ function bindProfile(user) {
       meta.className = "recent-meta";
       const parts = [];
       const count = entry.ids.length + " " + plural(entry.ids.length, "episode", "episodes");
-      if (entry.film) parts.push("Film");
-      else if (entry.batch) parts.push((entry.season ? "Season " + entry.season + " · " : "") + count + " caught up");
+      if (entry.film) parts.push(t("Film"));
+      else if (entry.batch) parts.push((entry.season ? t("Season") + " " + entry.season + " · " : "") + count + " " + t("caught up"));
       else if (entry.episodes) parts.push((entry.season ? "S" + entry.season + " · " : "") + episodeRange(entry.episodes) + " · " + count);
       else parts.push((entry.season ? "S" + entry.season + " · " : "") + "E" + entry.episode + (entry.episodeName ? " · " + entry.episodeName : ""));
       parts.push(formatMinutes(entry.minutes));
@@ -1099,7 +1195,7 @@ function bindProfile(user) {
       name.textContent = item.name;
       const meta = document.createElement("span");
       meta.className = "done-meta";
-      meta.textContent = [item.film ? "Film" : item.season ? "Season " + item.season : item.episodes + " " + plural(item.episodes, "episode", "episodes"), item.at ? dayShort.format(new Date(item.at)) : ""].filter(Boolean).join(" · ");
+      meta.textContent = [item.film ? t("Film") : item.season ? t("Season") + " " + item.season : item.episodes + " " + plural(item.episodes, "episode", "episodes"), item.at ? dayShort.format(new Date(item.at)) : ""].filter(Boolean).join(" · ");
       card.append(name, meta);
       grid.append(card);
     });
@@ -1108,7 +1204,7 @@ function bindProfile(user) {
       const toggle = document.createElement("button");
       toggle.type = "button";
       toggle.className = "text-btn done-toggle";
-      toggle.textContent = showAllDone ? "Show less" : "Show all " + completedList.length;
+      toggle.textContent = showAllDone ? t("Show less") : t("Show all") + " " + completedList.length;
       toggle.addEventListener("click", () => {
         showAllDone = !showAllDone;
         paintCompleted();
@@ -1183,7 +1279,7 @@ function bindProfile(user) {
       name.textContent = item.name;
       const meta = document.createElement("span");
       meta.className = "top-meta";
-      meta.textContent = (item.film ? "Film" : item.episodes + " " + plural(item.episodes, "episode", "episodes")) + " · " + hoursLabel(item.minutes);
+      meta.textContent = (item.film ? t("Film") : item.episodes + " " + plural(item.episodes, "episode", "episodes")) + " · " + hoursLabel(item.minutes);
       copy.append(name, meta);
       link.append(copy);
       row.append(rank, link);
@@ -1195,7 +1291,7 @@ function bindProfile(user) {
     const days = summary.year.filter((d) => d.minutes > 0).length;
     const total = summary.year.reduce((sum, d) => sum + d.minutes, 0);
     document.querySelector(".heat-note").textContent = days
-      ? days + " " + plural(days, "day", "days") + " with something on · " + formatMinutes(total) + " in a year · longest streak " + summary.bestStreak + " " + plural(summary.bestStreak, "day", "days")
+      ? days + " " + plural(days, "day", "days") + " " + t("with something on") + " · " + formatMinutes(total) + " " + t("in a year") + " · " + t("longest streak") + " " + summary.bestStreak + " " + plural(summary.bestStreak, "day", "days")
       : "Each square is a day. Mark episodes as watched and the days light up.";
   }
 
@@ -1247,6 +1343,12 @@ function bindProfile(user) {
 }
 
 function bindSettings(user) {
+  const themeChoice = document.querySelector("#theme-choice");
+  const languageChoice = document.querySelector("#language-choice");
+  themeChoice.value = document.documentElement.dataset.theme || "dark";
+  languageChoice.value = window.gloamingPreferences.locale;
+  themeChoice.addEventListener("change", () => window.gloamingPreferences.setTheme(themeChoice.value));
+  languageChoice.addEventListener("change", () => window.gloamingPreferences.setLocale(languageChoice.value));
   const nameForm = document.querySelector(".name-form");
   const passwordForm = document.querySelector(".password-form");
   const passwordNote = document.querySelector(".password-note");
@@ -1279,7 +1381,7 @@ function bindSettings(user) {
       device.textContent = session.device;
       const when = document.createElement("span");
       when.className = "session-when";
-      when.textContent = "Signed in " + agoLabel(session.createdAt).replace(/^Today/, "today").replace(/^Yesterday/, "yesterday");
+      when.textContent = t("Signed in") + " " + agoLabel(session.createdAt);
       copy.append(device, when);
       row.append(dot, copy);
       if (session.current) {
@@ -1566,10 +1668,12 @@ function bindSearch() {
   let queued = new Set();
   const discover = document.querySelector(".discover");
   const discoverList = discover.querySelector(".pick-list");
+  let discoverReady = false;
 
   function paintDiscover(cards) {
     paintPicks(discoverList, cards);
-    discover.hidden = (cards || []).length === 0 || Array.from(form.q.value.trim()).length >= 2;
+    discoverReady = Boolean(cards?.length);
+    discover.hidden = !discoverReady || Array.from(form.q.value.trim()).length >= 2;
   }
 
   const tries = document.querySelector(".tries");
@@ -1741,6 +1845,8 @@ function bindSearch() {
   }
 
   let moreGenres = null;
+  let resultType = "";
+  let resultGenre = "";
 
   function paintFilters(cards) {
     const box = document.querySelector(".filters");
@@ -1753,7 +1859,9 @@ function bindSearch() {
     const genres = [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a) || a.localeCompare(b));
     box.replaceChildren();
     moreGenres = null;
-    if (cards.length < 2) {
+    resultType = "";
+    resultGenre = "";
+    if (!cards.length) {
       box.hidden = true;
       return;
     }
@@ -1786,7 +1894,7 @@ function bindSearch() {
       kind: "select",
       align: "end",
       className: "filter-sort",
-      prefix: "Sort: ",
+      prefix: t("Sort:") + " ",
       value: "relevance",
       items: [
         { value: "relevance", label: "Relevance" },
@@ -1796,7 +1904,10 @@ function bindSearch() {
       ],
       onSelect: (order) => sortHits(order),
     });
-    box.append(chips, sort.el);
+    box.append(mediaFilters((type) => {
+      resultType = type;
+      filterHits();
+    }), chips, sort.el);
   }
 
   function sortHits(order) {
@@ -1816,7 +1927,7 @@ function bindSearch() {
 
   function applyGenre(genre) {
     const box = document.querySelector(".filters");
-    box.querySelectorAll(".filter").forEach((button) => {
+    box.querySelectorAll(".filter[data-genre]").forEach((button) => {
       button.setAttribute("aria-pressed", String(button.dataset.genre === genre));
     });
     if (moreGenres) {
@@ -1824,10 +1935,19 @@ function bindSearch() {
       moreGenres.setValue(inMore ? genre : undefined);
       moreGenres.button.classList.toggle("is-active", inMore);
     }
-    hits.querySelectorAll(".hit").forEach((hit) => {
-      const list = (hit.dataset.genres || "").split(",").filter(Boolean);
-      hit.hidden = genre !== "" && !list.includes(genre);
+    resultGenre = genre;
+    filterHits();
+  }
+
+  function filterHits() {
+    const results = [...hits.querySelectorAll(".hit")];
+    results.forEach((hit) => {
+      const genres = (hit.dataset.genres || "").split(",").filter(Boolean);
+      hit.hidden = (resultGenre !== "" && !genres.includes(resultGenre)) ||
+        (resultType !== "" && hit.dataset.type !== resultType);
     });
+    hint.hidden = !results.length || results.some((hit) => !hit.hidden);
+    if (!hint.hidden) hint.textContent = "No titles match these filters.";
   }
 
   function markQueued(button) {
@@ -1846,7 +1966,7 @@ function bindSearch() {
       openId = "";
       hideManual();
       hint.hidden = true;
-      discover.hidden = discoverList.children.length === 0;
+      discover.hidden = !discoverReady;
       if (fromSubmit) showError("Enter at least two characters.");
       else clearError();
       return;
@@ -1906,6 +2026,7 @@ function bindSearch() {
     hit.className = "hit";
     hit.dataset.id = item.id;
     hit.dataset.genres = (item.genres || []).join(",");
+    hit.dataset.type = mediaType(item);
     hit.dataset.order = index;
     hit.dataset.rating = item.rating || 0;
     hit.dataset.year = item.year || 0;
@@ -1923,8 +2044,8 @@ function bindSearch() {
     hit.querySelector(".hit-main").prepend(posterNode(item));
     hit.querySelector(".hit-name").textContent = item.name;
     hit.querySelector(".hit-meta").textContent = item.assembling
-      ? (item.year ? item.year + " · " : "") + "assembling"
-      : [item.year || "", kindOf(item)].filter(Boolean).join(" · ");
+      ? (item.year ? item.year + " · " : "") + t("assembling")
+      : [item.year || "", t({anime: "Anime", film: "Film", series: "Series"}[mediaType(item)])].filter(Boolean).join(" · ");
     mountDetail(hit.querySelector(".fold-inner"), item, isQueued);
     return hit;
   }
@@ -1940,17 +2061,9 @@ function bindQueue() {
   const heroDates = document.querySelector(".hero-dates");
   const heroTotal = document.querySelector(".hero-total");
   const letterLine = document.querySelector(".letter");
-  const picks = document.querySelector(".picks");
-  const pickList = document.querySelector(".pick-list");
   const summary = document.querySelector(".summary");
-  const shelf = document.querySelector(".shelf");
-  const startOpen = document.querySelector(".start-open");
-  const shelfError = document.querySelector(".shelf-error");
   let items = [];
-  let featured = null;
-  let featuredLoad = null;
   let drag = null;
-  let openShelf = "";
   let undoTimer = 0;
   let undone = null;
   let busy = false;
@@ -1959,26 +2072,31 @@ function bindQueue() {
   let markingPlan = false;
   let paceBusy = false;
   let weekRequest = 0;
-  let scheduleDirty = false;
   const zone = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || "");
   const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
   const scheduleFields = rhythmForm.querySelector(".schedule-fields");
-  days.forEach((day, index) => {
-    const row = document.createElement("fieldset");
-    row.className = "schedule-field";
-    row.innerHTML = `<legend>${day}</legend>
-      <label>Hours<input name="h${index}" inputmode="numeric" placeholder="0" autocomplete="off"></label>
-      <label>Minutes<input name="m${index}" inputmode="numeric" placeholder="0" autocomplete="off"></label>`;
-    scheduleFields.append(row);
+  let selectedDays = new Set([0]);
+  const scheduleButtons = days.map((day, index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "filter";
+    button.setAttribute("aria-label", day);
+    button.textContent = day.slice(0, 3);
+    button.addEventListener("click", () => {
+      if (selectedDays.has(index)) selectedDays.delete(index);
+      else selectedDays.add(index);
+      paintScheduleEditor();
+    });
+    scheduleFields.append(button);
+    return button;
   });
   let rhythm = null;
   let letterText = "";
-  let suggestions = [];
   let tonightTouched = false;
   let evening = null;
   let extras = [];
   let windowMinutes = 0;
-  let planView = "today";
+  let selectedWeekDate = "";
   let marked = false;
   const optionsDate = new Date();
   const startPicker = dropdown({
@@ -2006,16 +2124,16 @@ function bindQueue() {
     const minutes = queueMinutes(rows);
     const unknown = rows.filter(runtimeUnknown).length;
     let text = rows.length + " " + plural(rows.length, "title", "titles");
-    if (unknown > 0) text += " · " + unknown + " with no runtime";
+    if (unknown > 0) text += " · " + unknown + " " + t("with no runtime");
     const free = readFree(form);
     if (free > 0 && minutes > 0) {
       const ratio = minutes / free;
-      if (ratio < 0.5) text += " · shorter than one sitting like this";
+      if (ratio < 0.5) text += " · " + t("shorter than one sitting like this");
       else {
         const sittings = Math.max(1, Math.round(ratio));
         text += sittings === 1
-          ? " · about one sitting like this"
-          : " · about " + sittings + " sittings like this";
+          ? " · " + t("about one sitting like this")
+          : " · " + t("about") + " " + sittings + " " + t("sittings like this");
       }
     }
     return text;
@@ -2057,16 +2175,13 @@ function bindQueue() {
   }
 
   function render(skipFlipId) {
+    loadWeek();
     page.classList.toggle("is-empty", items.length === 0);
     showTotal();
     showRhythm(items.length && rhythm ? rhythmParts(items, rhythm) : "");
     if (letterLine) {
       letterLine.hidden = letterText === "";
-      letterLine.textContent = letterText ? "Letter: " + letterText : "";
-    }
-    if (picks && pickList) {
-      paintPicks(pickList, suggestions);
-      picks.hidden = suggestions.length === 0;
+      letterLine.textContent = letterText ? t("Letter:") + " " + letterText : "";
     }
     list.replaceChildren();
     items.forEach((item, index) => {
@@ -2076,11 +2191,11 @@ function bindQueue() {
       if (String(item.id) === String(skipFlipId)) row.classList.add("lifting");
       row.dataset.id = item.id;
       const total = item.remainingMinutes || item.episodes * item.average;
-      const length = total > 0 ? formatMinutes(total) : (item.totalEpisodes > 0 && item.episodes === 0 ? "all episodes watched" : "runtime unknown");
+      const length = total > 0 ? formatMinutes(total) : (item.totalEpisodes > 0 && item.episodes === 0 ? t("all episodes watched") : t("runtime unknown"));
       const series = item.kind === "series" && item.totalEpisodes > 0;
       const meta = series
-        ? (item.episodes > 0 ? item.episodes + " of " + item.totalEpisodes + " episodes left" : "all episodes watched")
-        : (kindOf(item) === "film" ? "film" : "");
+        ? (item.episodes > 0 ? item.episodes + " " + t("of") + " " + item.totalEpisodes + " " + t("episodes left") : t("all episodes watched"))
+        : (kindOf(item) === "film" ? t("film") : "");
       row.innerHTML = `
         <button class="grip" type="button" aria-label="Drag"><span></span></button>
         <div class="q-main">
@@ -2103,7 +2218,7 @@ function bindQueue() {
         });
         const tail = document.createElement("span");
         tail.className = "q-left";
-        tail.textContent = "left";
+        tail.textContent = t("left");
         time.append(tail);
       } else if (item.totalEpisodes > 0 && item.episodes === 0) {
         time.classList.add("q-time-done");
@@ -2140,7 +2255,7 @@ function bindQueue() {
         next.className = "q-next";
         const label = document.createElement("span");
         label.className = "q-next-name";
-        label.textContent = "Next · E" + item.next.number + (item.next.name ? " · " + item.next.name : "");
+        label.textContent = t("Next") + " · E" + item.next.number + (item.next.name ? " · " + item.next.name : "");
         const done = document.createElement("button");
         done.type = "button";
         done.className = "q-next-done";
@@ -2153,7 +2268,7 @@ function bindQueue() {
       const last = index === items.length - 1;
       const trigger = document.createElement("button");
       trigger.className = "icon-btn q-more";
-      trigger.setAttribute("aria-label", "Actions for " + item.name);
+      trigger.setAttribute("aria-label", t("Actions for") + " " + item.name);
       trigger.innerHTML = "<span></span><span></span><span></span>";
       const menuItems = [
         { label: "Move up", data: { dir: "up" }, disabled: first },
@@ -2162,17 +2277,12 @@ function bindQueue() {
         { label: "Move to bottom", data: { dir: "bottom" }, disabled: last },
       ];
       if (series && item.episodes > 0) {
-        menuItems.push({ divider: true }, { label: "Mark season watched", hint: item.episodes + " left", data: { dir: "season" } });
+        menuItems.push({ divider: true }, { label: "Mark season watched", hint: item.episodes + " " + t("left"), data: { dir: "season" } });
       }
       menuItems.push({ divider: true }, { label: "Remove from queue", data: { dir: "remove" }, danger: true });
       row.querySelector(".q-actions").append(dropdown({ kind: "menu", align: "end", trigger, items: menuItems }).el);
       list.append(row);
     });
-    if (items.length === 0) {
-      openShelf = "";
-      if (featured) paintShelf();
-      else loadFeatured();
-    }
   }
 
   function flip(first) {
@@ -2190,77 +2300,11 @@ function bindQueue() {
     });
   }
 
-  function paintShelf() {
-    shelf.replaceChildren();
-    shelfError.hidden = true;
-    featured.forEach((item) => {
-      const card = document.createElement("button");
-      card.type = "button";
-      card.className = "shelf-card";
-      card.dataset.shelf = item.titleId;
-      card.append(posterNode(item, "poster-shelf"));
-      const name = document.createElement("span");
-      name.className = "shelf-name";
-      name.textContent = item.name;
-      card.append(name);
-      shelf.append(card);
-    });
-    startOpen.replaceChildren();
-    startOpen.hidden = true;
-  }
-
-  function showShelfSkeletons() {
-    shelf.replaceChildren();
-    shelfError.hidden = true;
-    for (let i = 0; i < featuredQueries.length; i += 1) {
-      const card = document.createElement("div");
-      card.className = "shelf-card";
-      const bone = document.createElement("span");
-      bone.className = "sk poster poster-shelf";
-      card.append(bone);
-      shelf.append(card);
-    }
-  }
-
-  function loadFeatured() {
-    if (featuredLoad) return featuredLoad;
-    showShelfSkeletons();
-    featuredLoad = fetchFeatured().then((cards) => {
-      featured = cards;
-      if (items.length === 0) paintShelf();
-    }).catch((err) => {
-      featured = [];
-      shelf.replaceChildren();
-      if (gone(err)) return;
-      shelfError.hidden = false;
-      shelfError.textContent = err.message;
-    });
-    return featuredLoad;
-  }
-
-  function paintShelfDetail() {
-    shelf.querySelectorAll(".shelf-card").forEach((card) => {
-      const on = card.dataset.shelf === openShelf;
-      card.classList.toggle("is-open", on);
-      card.setAttribute("aria-expanded", on ? "true" : "false");
-    });
-    const item = openShelf && featured ? featured.find((card) => String(card.titleId) === openShelf) : null;
-    startOpen.replaceChildren();
-    if (!item) {
-      startOpen.hidden = true;
-      return;
-    }
-    startOpen.hidden = false;
-    const queued = items.some((row) => String(row.titleId) === String(item.titleId));
-    mountDetail(startOpen, item, queued);
-  }
-
   async function reload() {
     const data = await api("/api/queue?tz=" + zone);
     items = (data.items || []).map(mapItem);
     rhythm = data.rhythm;
     letterText = data.letter || "";
-    suggestions = data.suggestions || [];
     paintSchedule();
     if (!tonightTouched && rhythm.hasDates) setTonight(rhythm.dailyMinutes);
     render();
@@ -2268,38 +2312,22 @@ function bindQueue() {
 
   function paintSchedule() {
     const today = new Date();
-    const weekday = (today.getDay() + 6) % 7;
     const localDate = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, "0"), String(today.getDate()).padStart(2, "0")].join("-");
     const overridden = rhythm.overrideDate === localDate;
     document.querySelector(".today-budget").textContent = rhythm.dailyMinutes
-      ? formatMinutes(rhythm.dailyMinutes) + (overridden ? " · Today’s exception" : " on your schedule")
-      : (overridden ? "Day off · Today’s exception" : rhythm.hasDates ? "Day off on your schedule" : "Choose how much time you have");
+      ? formatMinutes(rhythm.dailyMinutes) + (overridden ? " · " + t("Today’s exception") : " · " + t("on your schedule"))
+      : (overridden ? t("Day off") + " · " + t("Today’s exception") : rhythm.hasDates ? t("Day off") + " · " + t("on your schedule") : t("Choose how much time you have"));
     document.querySelector(".clear-today").hidden = !overridden;
-    const summary = document.querySelector(".schedule-summary");
-    summary.replaceChildren();
-    rhythm.weeklyMinutes.forEach((minutes, index) => {
-      const row = document.createElement("li");
-      if (index === weekday) row.setAttribute("aria-current", "date");
-      const label = document.createElement("span");
-      label.textContent = days[index].slice(0, 3);
-      const value = document.createElement("strong");
-      value.textContent = minutes ? formatMinutes(minutes) : "Off";
-      row.append(label, value);
-      summary.append(row);
-      if (!scheduleDirty) setDayBudget(index, minutes);
-    });
+    paintScheduleEditor();
   }
 
-  function setDayBudget(index, minutes) {
-    rhythmForm.elements["h" + index].value = String(Math.floor(minutes / 60));
-    rhythmForm.elements["m" + index].value = String(minutes % 60);
-  }
-
-  function dayBudget(index) {
-    const hours = readCount(rhythmForm.elements["h" + index].value.trim() || "0");
-    const minutes = readCount(rhythmForm.elements["m" + index].value.trim() || "0");
-    if (hours == null || minutes == null || minutes > 59 || hours * 60 + minutes > 1440) return null;
-    return hours * 60 + minutes;
+  function paintScheduleEditor() {
+    scheduleButtons.forEach((button, index) => button.setAttribute("aria-pressed", String(selectedDays.has(index))));
+    const budgets = [...selectedDays].map((index) => rhythm?.weeklyMinutes[index] ?? 0);
+    const common = budgets.length && budgets.every((minutes) => minutes === budgets[0]);
+    rhythmForm.elements.budgetHours.value = common ? String(Math.floor(budgets[0] / 60)) : "";
+    rhythmForm.elements.budgetMinutes.value = common ? String(budgets[0] % 60) : "";
+    rhythmForm.querySelector('[type="submit"]').disabled = !selectedDays.size;
   }
 
   function setTonight(total) {
@@ -2324,12 +2352,8 @@ function bindQueue() {
     status.textContent = "";
     try {
       await api("/api/rhythm?tz=" + zone, { method: "PATCH", body });
-      if (body.weeklyMinutes) scheduleDirty = false;
       await reload();
-      if (plan.classList.contains("open")) {
-        if (planView === "week") await loadWeek();
-        else if (!tonightTouched) await fillPlan(false);
-      }
+      if (plan.classList.contains("open") && !tonightTouched) await fillPlan(false);
       if (body.weeklyMinutes) status.textContent = "Schedule saved.";
     } catch (err) {
       if (!gone(err)) showError(err.message);
@@ -2435,7 +2459,10 @@ function bindQueue() {
     const left = Math.max(0, windowMinutes - spent);
     const start = startMinutes(startPicker.value, optionsDate);
     const total = plan.querySelector(".plan-total");
-    total.textContent = evening ? formatMinutes(windowMinutes) + (start == null ? "" : " · " + scheduledClock(start) + " → " + scheduledClock(start + spent)) : "";
+    total.textContent = all.length && evening
+      ? all.length + " " + plural(all.length, "episode", "episodes") + " · " +
+        (start == null ? formatMinutes(spent) : t("ends at") + " " + scheduledClock(start + spent))
+      : "";
 
     const track = plan.querySelector(".timebar-track");
     track.replaceChildren();
@@ -2461,21 +2488,21 @@ function bindQueue() {
       rest.style.flexGrow = String(left);
       if (left / windowMinutes >= 0.18) {
         const label = document.createElement("span");
-        label.textContent = formatMinutes(left) + " free";
+        label.textContent = formatMinutes(left) + " " + t("free");
         rest.append(label);
       }
       track.append(rest);
     }
     const bar = plan.querySelector(".timebar");
     bar.setAttribute("role", "img");
-    bar.setAttribute("aria-label", all.map((p) => p.title + " " + pickLabel(p)).join(", ") + (left ? ", " + formatMinutes(left) + " free" : ""));
+    bar.setAttribute("aria-label", all.map((p) => p.title + " " + pickLabel(p)).join(", ") + (left ? ", " + formatMinutes(left) + " " + t("free") : ""));
 
     const lines = plan.querySelector(".plan-lines");
     lines.replaceChildren();
-    all.forEach((pick, index) => {
+    all.forEach((pick) => {
       const row = document.createElement("li");
       row.className = "plan-line" + (pick.extra ? " is-extra" : "") + (marked ? " is-done" : "");
-      if (animate && !reduce) row.style.animationDelay = Math.min(index, 8) * 40 + "ms";
+
       const when = document.createElement("span");
       when.className = "plan-when";
       when.textContent = start == null ? offsetLabel(pick.start) : scheduledClock(start + pick.start);
@@ -2487,7 +2514,7 @@ function bindQueue() {
       name.textContent = pick.title;
       const meta = document.createElement("span");
       meta.className = "plan-ep";
-      meta.textContent = pickLabel(pick) + (pick.extra ? " · from later in the queue" : "");
+      meta.textContent = pickLabel(pick) + (pick.extra ? " · " + t("from later in the queue") : "");
       copy.append(name, meta);
       const minutes = document.createElement("span");
       minutes.className = "plan-min";
@@ -2495,37 +2522,38 @@ function bindQueue() {
       row.append(when, poster, copy, minutes);
       lines.append(row);
     });
+    if (animate) revealItems([...lines.children], { distance: 8, stagger: 30 });
 
     const hints = plan.querySelector(".plan-hints");
     hints.replaceChildren();
     const over = evening && evening.overflow;
     if (evening && !all.length && !over) {
-      hints.append(hint("Nothing in the queue has a runtime to lay out yet."));
+      hints.append(hint(t("Nothing in the queue has a runtime to lay out yet.")));
     } else if (!all.length && over) {
-      hints.append(hint(over.title + " · " + pickLabel(over) + " runs " + formatMinutes(over.minutes) + ", longer than this window.",
-        "Make it " + formatMinutes(over.minutes), () => growWindow(over.minutes)));
+      hints.append(hint(tf("{title} · {episode} runs {duration}, longer than this window.", { title: over.title, episode: pickLabel(over), duration: formatMinutes(over.minutes) }),
+        t("Make it") + " " + formatMinutes(over.minutes), () => growWindow(over.minutes)));
     } else if (over && !extras.length) {
-      hints.append(hint("Next up: " + over.title + " · " + pickLabel(over) + " (" + formatMinutes(over.minutes) + "). Fits if you stay " + formatMinutes(evening.extra) + " longer.",
-        "Stay " + formatMinutes(evening.extra) + " longer", () => growWindow(windowMinutes + evening.extra)));
+      hints.append(hint(tf("Next up: {title} · {episode} ({duration}). Fits if you stay {extra} longer.", { title: over.title, episode: pickLabel(over), duration: formatMinutes(over.minutes), extra: formatMinutes(evening.extra) }),
+        t("Stay") + " " + formatMinutes(evening.extra) + " " + t("longer"), () => growWindow(windowMinutes + evening.extra)));
     }
     if (evening && left > 0) {
       const taken = new Set(extras.map((pick) => pick.queueId));
       evening.fillers.filter((pick) => !taken.has(pick.queueId) && pick.minutes <= left).forEach((pick) => {
-        hints.append(hint("Fill " + formatMinutes(left) + " with " + pick.title + " · " + pickLabel(pick) + " (" + formatMinutes(pick.minutes) + ")",
-          "Add", () => {
+        hints.append(hint(tf("Fill {free} with {title} · {episode} ({duration})", { free: formatMinutes(left), title: pick.title, episode: pickLabel(pick), duration: formatMinutes(pick.minutes) }),
+          t("Add"), () => {
             extras.push(pick);
             paintEvening(false);
           }));
       });
-      if (!over && all.length) hints.append(hint("That is everything left in the queue."));
+      if (!over && all.length) hints.append(hint(t("That is everything left in the queue.")));
     }
-    if (all.length && left === 0) hints.append(hint("The window is full."));
+    if (all.length && left === 0) hints.append(hint(t("The window is full.")));
 
     const done = plan.querySelector(".plan-done");
     done.hidden = all.length === 0;
     done.disabled = marked || markingPlan;
     done.textContent = marked ? "Marked as watched" : "Mark as watched";
-    if (!marked) plan.querySelector(".plan-note").textContent = all.length ? all.length + " " + plural(all.length, "episode", "episodes") + " · " + formatMinutes(spent) : "";
+    if (!marked) plan.querySelector(".plan-note").textContent = all.length ? (left ? formatMinutes(left) + " " + t("free") : t("Window filled")) : "";
   }
 
   function growWindow(total) {
@@ -2561,7 +2589,6 @@ function bindQueue() {
       paintEvening(animateLines);
       plan.classList.add("open");
       plan.inert = false;
-      if (planView === "week") loadWeek();
     } catch (err) {
       if (request === planRequest && !gone(err)) showError(err.message);
     }
@@ -2578,18 +2605,33 @@ function bindQueue() {
   }
 
   function paintWeek(data) {
-    const box = plan.querySelector(".week");
-    const note = plan.querySelector(".week-note");
-    box.replaceChildren();
-    data.days.forEach((day) => {
+    const calendar = document.querySelector(".schedule-summary");
+    const box = document.querySelector(".schedule-card .week");
+    const note = document.querySelector(".week-note");
+    const days = data.days;
+    const active = days.find((day) => day.date === selectedWeekDate) || days[0];
+    const focusDate = calendar.contains(document.activeElement) ? document.activeElement.dataset.date : "";
+    selectedWeekDate = active.date;
+    calendar.replaceChildren();
+    document.querySelector(".calendar-range").textContent =
+      dayShort.format(parseDay(days[0].date)) + " – " + dayShort.format(parseDay(days.at(-1).date));
+    const hasBudget = days.some((day) => day.budget > 0);
+    note.textContent = hasBudget ? "" : t("Set a viewing budget to see what fits each day.");
+    const showDay = (day, animate = false) => {
+      selectedWeekDate = day.date;
+      for (const button of calendar.querySelectorAll("button")) {
+        button.setAttribute("aria-pressed", String(button.dataset.date === day.date));
+      }
       const date = parseDay(day.date);
+      box.replaceChildren();
+      if (!hasBudget) return;
       const row = document.createElement("li");
-      row.className = "week-day" + (day.picks.length ? "" : " is-free");
+      row.className = "week-day";
       const head = document.createElement("div");
       head.className = "week-head";
       const name = document.createElement("span");
       name.className = "week-name";
-      name.textContent = day.offset === 0 ? "Today" : day.offset === 1 ? "Tomorrow" : weekdayLong.format(date);
+      name.textContent = day.offset === 0 ? t("Today") : day.offset === 1 ? t("Tomorrow") : weekdayLong.format(date);
       const when = document.createElement("span");
       when.className = "week-date";
       when.textContent = dayShort.format(date);
@@ -2603,7 +2645,7 @@ function bindQueue() {
       fill.style.width = (day.budget ? Math.min(100, Math.round((day.minutes / day.budget) * 100)) : 0) + "%";
       if (day.minutes > day.budget) {
         fill.classList.add("is-over");
-        amount.textContent += " · Over budget";
+        amount.textContent += " · " + t("Over budget");
       }
       meter.append(fill);
       row.append(head, meter);
@@ -2643,33 +2685,32 @@ function bindQueue() {
         row.append(line);
       });
       box.append(row);
+      if (animate) revealItems([row]);
+    };
+    days.forEach((day) => {
+      const date = parseDay(day.date);
+      const cell = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.date = day.date;
+      if (!day.offset) button.setAttribute("aria-current", "date");
+      button.setAttribute("aria-label", weekdayLong.format(date) + ", " + dayShort.format(date)
+        + (day.budget ? ", " + formatMinutes(day.budget) + " " + t("available") : ", " + t("day off")));
+      const weekday = document.createElement("span");
+      weekday.textContent = weekdayShort.format(date);
+      const number = document.createElement("strong");
+      number.textContent = String(date.getDate());
+      button.append(weekday, number);
+      button.classList.toggle("has-viewing", day.picks.length > 0);
+      button.addEventListener("click", () => {
+        if (selectedWeekDate !== day.date) showDay(day, true);
+      });
+      cell.append(button);
+      calendar.append(cell);
     });
-    note.textContent = "Episodes stay whole and follow queue order.";
+    showDay(active);
+    if (focusDate) calendar.querySelector('[data-date="' + focusDate + '"]')?.focus({ preventScroll: true });
   }
-
-  const planTabs = [...plan.querySelectorAll(".plan-tab")];
-  planTabs.forEach((tab, index) => {
-    tab.addEventListener("keydown", (event) => {
-      const target = { ArrowLeft: 1 - index, ArrowRight: 1 - index, Home: 0, End: 1 }[event.key];
-      if (target == null) return;
-      event.preventDefault();
-      planTabs[target].click();
-      planTabs[target].focus();
-    });
-    tab.addEventListener("click", () => {
-      planView = tab.dataset.view;
-      planTabs.forEach((t) => {
-        const on = t === tab;
-        t.classList.toggle("is-active", on);
-        t.setAttribute("aria-selected", String(on));
-        t.tabIndex = on ? 0 : -1;
-      });
-      plan.querySelectorAll(".plan-view").forEach((view) => {
-        view.hidden = view.dataset.view !== planView;
-      });
-      if (planView === "week") loadWeek();
-    });
-  });
 
   plan.querySelector(".plan-done").addEventListener("click", async () => {
     const { all } = tonightPicks();
@@ -2684,7 +2725,7 @@ function bindQueue() {
       await reload();
       if (request === planRequest) {
         marked = true;
-        plan.querySelector(".plan-note").textContent = "Marked " + all.length + " " + plural(all.length, "episode", "episodes") + ". Enjoy.";
+        plan.querySelector(".plan-note").textContent = t("Marked") + " " + all.length + " " + plural(all.length, "episode", "episodes") + ". " + t("Enjoy.");
       } else if (plan.classList.contains("open") && readFree(form) > 0) {
         await fillPlan(false);
       }
@@ -2702,28 +2743,31 @@ function bindQueue() {
     chip.addEventListener("click", () => {
       tonightTouched = true;
       setTonight(Number(chip.dataset.minutes));
-      if (planView === "week") planTabs[0].click();
       fillPlan(!plan.classList.contains("open"));
     });
   });
 
-  rhythmForm.addEventListener("input", () => { scheduleDirty = true; });
-  rhythmForm.querySelectorAll("[data-template]").forEach((button) => {
+  rhythmForm.querySelectorAll("[data-days]").forEach((button) => {
     button.addEventListener("click", () => {
-      scheduleDirty = true;
-      const weekday = dayBudget(0) || 40;
-      const weekend = dayBudget(5) || 120;
-      days.forEach((_, index) => setDayBudget(index, button.dataset.template === "uniform" || index < 5 ? weekday : weekend));
+      const group = button.dataset.days;
+      selectedDays = new Set(days.map((_, index) => index).filter((index) =>
+        group === "all" || (group === "weekdays" ? index < 5 : index >= 5)));
+      paintScheduleEditor();
     });
   });
-
   rhythmForm.addEventListener("submit", (event) => {
     event.preventDefault();
-    const weeklyMinutes = days.map((_, index) => dayBudget(index));
-    if (weeklyMinutes.includes(null)) {
-      rhythmForm.querySelector(".schedule-status").textContent = "Enter up to 24 hours per day and 0–59 minutes.";
+    if (!rhythm || !selectedDays.size) return;
+    const hoursText = rhythmForm.elements.budgetHours.value.trim();
+    const minutesText = rhythmForm.elements.budgetMinutes.value.trim();
+    const hours = readCount(hoursText || "0");
+    const minutes = readCount(minutesText || "0");
+    const budget = hours * 60 + minutes;
+    if (hours == null || minutes == null || minutes > 59 || budget > 1440 || (!hoursText && !minutesText)) {
+      rhythmForm.querySelector(".schedule-status").textContent = "Enter up to 24 hours and 0–59 minutes.";
       return;
     }
+    const weeklyMinutes = rhythm.weeklyMinutes.map((previous, index) => selectedDays.has(index) ? budget : previous);
     saveSchedule({ weeklyMinutes }, event.submitter || rhythmForm.querySelector('[type="submit"]'));
   });
 
@@ -2740,14 +2784,6 @@ function bindQueue() {
     tonightTouched = false;
     saveSchedule({ clearToday: true }, event.currentTarget);
   });
-  document.querySelector(".open-week").addEventListener("click", () => {
-    plan.classList.add("open");
-    plan.inert = false;
-    planTabs[1].click();
-    planTabs[1].focus();
-    plan.scrollIntoView({ block: "nearest" });
-  });
-
   form.addEventListener("input", () => {
     tonightTouched = true;
     paintPresets();
@@ -2761,7 +2797,6 @@ function bindQueue() {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     tonightTouched = true;
-    if (planView === "week") planTabs[0].click();
     const button = form.querySelector("button");
     setBusy(button, true);
     await fillPlan(true);
@@ -2923,31 +2958,6 @@ function bindQueue() {
   document.addEventListener("pointerup", endDrag);
   document.addEventListener("pointercancel", endDrag);
 
-  document.querySelector(".empty-gate").addEventListener("click", async (event) => {
-    const add = event.target.closest("[data-add]");
-    if (add) {
-      if (busy) return;
-      busy = true;
-      try {
-        await api("/api/queue", { method: "POST", body: { titleId: Number(add.dataset.add) } });
-        await reload();
-      } catch (err) {
-        if (!gone(err)) {
-          showError(err.message);
-          shelfError.hidden = false;
-          shelfError.textContent = err.message;
-        }
-      } finally {
-        busy = false;
-      }
-      return;
-    }
-    const card = event.target.closest("[data-shelf]");
-    if (!card) return;
-    openShelf = openShelf === card.dataset.shelf ? "" : card.dataset.shelf;
-    paintShelfDetail();
-  });
-
   document.querySelector("#undo").addEventListener("click", async () => {
     if (!undone || busy) return;
     const snapshot = undone;
@@ -2971,8 +2981,6 @@ function bindQueue() {
   reload().catch((err) => {
     if (gone(err)) return;
     showError(err.message);
-    shelfError.hidden = false;
-    shelfError.textContent = err.message;
   });
 }
 
@@ -3078,12 +3086,15 @@ function bindTitle() {
     const poster = document.createElement("div");
     poster.append(posterNode(mapCard(card), "poster-lg"));
     const copy = document.createElement("div");
+    copy.className = "title-copy";
     const title = document.createElement("h1");
     title.textContent = card.name;
     const facts = document.createElement("p");
     facts.className = "facts";
-    facts.textContent = (card.year || "") + " · " + runtimeLine(mapCard(card));
-    copy.append(title, facts);
+    facts.textContent = [card.year, runtimeLine(mapCard(card))].filter(Boolean).join(" · ");
+    const actions = document.createElement("div");
+    actions.className = "title-actions";
+    copy.append(title, facts, actions);
     if (card.summary) {
       const about = document.createElement("p");
       about.className = "summary-text";
@@ -3129,6 +3140,52 @@ function bindTitle() {
       });
       current = (open || seasonList[0] || {}).number || 0;
     }
+    const active = seasonList.find((season) => season.number === current);
+    const nextEpisode = active?.episodes.find((episode) => !episode.watched);
+    const actions = head.querySelector(".title-actions");
+    actions.replaceChildren();
+    if (active && !card.assembling) {
+      if (!queuedSeasons.has(active.id)) {
+        const add = document.createElement("button");
+        add.type = "button";
+        add.className = "primary";
+        add.textContent = "Add to queue";
+        add.addEventListener("click", async () => {
+          clearError();
+          setBusy(add, true);
+          try {
+            await api("/api/queue", { method: "POST", body: { seasonId: active.id } });
+            lastQueued.add(active.id);
+            paintSeasons();
+            actions.querySelector("a, button")?.focus();
+          } catch (err) {
+            if (!gone(err)) showError(err.message);
+          } finally {
+            setBusy(add, false);
+          }
+        });
+        actions.append(add);
+      } else {
+        const queued = document.createElement("span");
+        queued.className = "queued";
+        queued.textContent = "In the queue";
+        if (nextEpisode) {
+          const resume = document.createElement("a");
+          resume.className = "primary";
+          resume.href = "#episode-" + nextEpisode.id;
+          resume.textContent = t("Go to episode") + " " + nextEpisode.number;
+          resume.addEventListener("click", (event) => {
+            const row = document.getElementById("episode-" + nextEpisode.id);
+            if (!row) return;
+            event.preventDefault();
+            row.scrollIntoView({ block: "center" });
+            row.querySelector(".ep-check").focus({ preventScroll: true });
+          });
+          actions.append(resume);
+        }
+        actions.append(queued);
+      }
+    }
     if (seasonList.length > 1 && !card.assembling) {
       const row = document.createElement("div");
       row.className = "whole-row season-bar";
@@ -3140,8 +3197,8 @@ function bindTitle() {
           const [seen, total] = counts(season);
           return {
             value: season.number,
-            label: "Season " + season.number,
-            hint: total === 0 ? "" : seen === total ? "watched" : seen + " of " + total,
+            label: t("Season") + " " + season.number,
+            hint: total === 0 ? "" : seen === total ? t("watched") : seen + " " + t("of") + " " + total,
           };
         }),
         onSelect: (number) => {
@@ -3188,7 +3245,7 @@ function bindTitle() {
       const heading = document.createElement("h2");
       const watched = (season.episodes || []).filter((episode) => episode.watched).length;
       const total = (season.episodes || []).length;
-      heading.textContent = "Season " + season.number + " · " + watched + " of " + total;
+      heading.textContent = t("Season") + " " + season.number + " · " + watched + " " + t("of") + " " + total;
       const label = document.createElement("div");
       label.className = "season-label";
       if (season.poster) {
@@ -3199,28 +3256,6 @@ function bindTitle() {
         label.append(img);
       }
       label.append(heading);
-      let action;
-      if (queuedSeasons.has(season.id)) {
-        action = document.createElement("span");
-        action.className = "queued";
-        action.textContent = "In the queue";
-      } else {
-        action = document.createElement("button");
-        action.className = "primary";
-        action.type = "button";
-        action.textContent = "Add season";
-        action.addEventListener("click", async () => {
-          clearError();
-          try {
-            await api("/api/queue", { method: "POST", body: { seasonId: season.id } });
-            lastQueued.add(season.id);
-            action.replaceWith(Object.assign(document.createElement("span"), { className: "queued", textContent: "In the queue" }));
-          } catch (err) {
-            if (gone(err)) return;
-            showError(err.message);
-          }
-        });
-      }
       const episodes = season.episodes || [];
       const tools = document.createElement("div");
       tools.className = "season-tools";
@@ -3233,18 +3268,20 @@ function bindTitle() {
         sweep.addEventListener("click", () => markMany(sweep, episodes.map((episode) => episode.id), !all));
         tools.append(sweep);
       }
-      tools.append(action);
       bar.append(label, tools);
       block.append(bar);
       episodes.forEach((episode, index) => {
         const row = document.createElement("div");
         row.className = "episode" + (episode.watched ? " is-watched" : "");
+        row.id = "episode-" + episode.id;
+        const isNext = episode.id === nextEpisode?.id;
+        row.classList.toggle("is-next", isNext);
         const check = document.createElement("button");
         check.type = "button";
         check.className = "ep-check";
         check.setAttribute("role", "checkbox");
         check.setAttribute("aria-checked", String(Boolean(episode.watched)));
-        check.setAttribute("aria-label", (episode.watched ? "Unmark " : "Mark ") + "episode " + episode.number + " as watched");
+        check.setAttribute("aria-label", (episode.watched ? t("Unmark episode") : t("Mark episode")) + " " + episode.number + " " + t("as watched"));
         check.title = episode.watched ? "Watched · click to unmark" : "Mark as watched";
         check.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>';
         const num = document.createElement("span");
@@ -3252,10 +3289,10 @@ function bindTitle() {
         num.textContent = String(episode.number);
         const name = document.createElement("span");
         name.className = "ep-name";
-        name.textContent = episode.name || "Episode " + episode.number;
+        name.textContent = episode.name || t("Episode") + " " + episode.number;
         const minutes = document.createElement("span");
         minutes.className = "ep-min";
-        minutes.textContent = episode.runtime ? episode.runtime + " min" : "";
+        minutes.textContent = episode.runtime ? episode.runtime + " " + t("min") : "";
         const toggle = async () => {
           if (row.classList.contains("is-saving")) return;
           clearError();
@@ -3281,6 +3318,12 @@ function bindTitle() {
           if (event.target.closest(".up-to")) return;
           toggle();
         });
+        if (isNext) {
+          const badge = document.createElement("span");
+          badge.className = "ep-next-label";
+          badge.textContent = "Up next";
+          name.prepend(badge);
+        }
         row.append(check, num, name);
         const before = episodes.slice(0, index + 1);
         if (index > 0 && before.some((item) => !item.watched)) {

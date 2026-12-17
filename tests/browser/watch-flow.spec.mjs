@@ -16,21 +16,35 @@ test('search, queue, plan, watch and undo update the profile', async ({ page }) 
   await page.getByRole('link', { name: 'Search', exact: true }).click();
   await page.getByRole('textbox', { name: 'Search titles' }).fill('Evening Signal');
   await page.getByRole('button', { name: /Evening Signal/ }).click();
-  await page.getByRole('button', { name: 'Whole series' }).click();
+  await page.getByRole('link', { name: 'Seasons' }).click();
+  await page.getByRole('button', { name: 'Add to queue' }).click();
   await expect(page.getByText('In the queue', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Go to episode 1' }).click();
+  await expect(page.getByRole('checkbox', { name: 'Mark episode 1 as watched' })).toBeFocused();
 
   await page.getByRole('link', { name: 'Queue', exact: true }).click();
   await expect(page.getByText('3 of 3 episodes left')).toBeVisible();
   await page.getByText('Edit schedule', { exact: true }).click();
-  await page.getByRole('group', { name: 'Monday', exact: true }).getByLabel('Minutes').fill('40');
-  await page.getByRole('group', { name: 'Saturday', exact: true }).getByLabel('Hours').fill('2');
-  await page.getByRole('button', { name: 'Save schedule' }).click();
+  const editor = page.locator('.schedule-editor');
+  await editor.getByLabel('Minutes', { exact: true }).fill('40');
+  await editor.getByRole('button', { name: 'Save schedule' }).click();
   await expect(page.getByText('Schedule saved.')).toBeVisible();
-  await expect(page.locator('.schedule-summary li').nth(0)).toContainText('40 min');
-  await expect(page.locator('.schedule-summary li').nth(1)).toContainText('Off');
-  await page.getByRole('button', { name: 'View next 7 days' }).click();
-  await expect(page.locator('.week-day')).toHaveCount(7);
-  await expect(page.getByText('Day off', { exact: true })).not.toHaveCount(0);
+  await editor.getByRole('button', { name: 'Monday', exact: true }).click();
+  await editor.getByRole('button', { name: 'Saturday', exact: true }).click();
+  await editor.getByLabel('Hours', { exact: true }).fill('1');
+  await editor.getByLabel('Minutes', { exact: true }).fill('20');
+  await editor.getByRole('button', { name: 'Save schedule' }).click();
+  await expect(page.getByText('Schedule saved.')).toBeVisible();
+  const calendar = page.getByRole('list', { name: 'Next seven days' });
+  await expect(calendar.getByRole('button')).toHaveCount(7);
+  await expect(calendar.getByRole('button', { name: /Saturday, .*1 hr 20 min available/ })).toBeVisible();
+  const monday = calendar.getByRole('button', { name: /Monday, .*40 min available/ });
+  await monday.click();
+  await expect(monday).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('list', { name: 'Selected day' })).toContainText('40 min');
+  await calendar.getByRole('button', { name: /Tuesday, .*day off/ }).click();
+  await expect(page.getByRole('list', { name: 'Selected day' })).toContainText('Day off');
+  await expect(page.locator('.planning-main .week')).toHaveCount(0);
 
   const free = page.locator('form.time');
   await free.getByLabel('Hours').fill('1');
@@ -55,6 +69,8 @@ test('search, queue, plan, watch and undo update the profile', async ({ page }) 
 
   await page.goto('/profile.html');
   await expect(page.locator('.tile-total')).toContainText('40 min');
+  await expect(page.locator('.forecast-row')).toHaveCount(2);
+  await expect(page.locator('.alert.show')).toHaveCount(0);
   await page.getByRole('tab', { name: 'Activity' }).click();
   const recent = page.locator('.recent').getByRole('link', { name: 'Evening Signal', exact: true });
   await expect(recent).toBeVisible();
@@ -62,6 +78,37 @@ test('search, queue, plan, watch and undo update the profile', async ({ page }) 
   await expect(recent).toHaveCount(0);
   await page.getByRole('tab', { name: 'Overview' }).click();
   await expect(page.locator('.tile-total')).toContainText('0 min');
+  await page.route(/\/api\/queue$/, async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.suggestions = Array.from({ length: 20 }, (_, i) => ({
+      id: 1000 + i, name: "Fixture title " + (i + 1), kind: i < 18 ? "film" : "series",
+      genres: i === 19 ? ["Anime"] : [],
+    }));
+    await route.fulfill({ response, json: data });
+  });
   await page.getByRole('link', { name: 'Queue', exact: true }).click();
   await expect(page.getByText('3 of 3 episodes left')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Recommendations' })).toHaveCount(0);
+  const queueHeader = await page.locator('.top').boundingBox();
+  await page.getByRole('link', { name: 'Search', exact: true }).click();
+  const searchHeader = await page.locator('.top').boundingBox();
+  expect(searchHeader?.width).toBe(queueHeader?.width);
+  const shelf = page.getByRole('region', { name: 'Recommendations' });
+  const picks = shelf.locator('.pick');
+  await expect(picks).toHaveCount(6);
+  await shelf.getByRole('button', { name: 'Show more' }).click();
+  await expect(picks).toHaveCount(18);
+  await expect(picks.first()).toContainText('Fixture title 1');
+  await shelf.getByRole('button', { name: 'Show more' }).click();
+  await expect(picks).toHaveCount(20);
+  await expect(shelf.getByRole('button', { name: 'Show more' })).toBeHidden();
+  await shelf.getByRole('button', { name: 'Anime', exact: true }).click();
+  await expect(picks).toHaveCount(1);
+  await expect(picks.first()).toContainText('Fixture title 20');
+  await shelf.getByRole('button', { name: 'Series', exact: true }).click();
+  await expect(picks).toHaveCount(1);
+  await expect(picks.first()).toContainText('Fixture title 19');
+  await shelf.getByRole('button', { name: 'Films', exact: true }).click();
+  await expect(picks).toHaveCount(6);
 });

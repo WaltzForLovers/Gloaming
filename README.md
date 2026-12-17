@@ -7,7 +7,7 @@
 Line up the series, seasons, anime, and films you mean to watch, see exactly when you will finish them,
 and plan any free hour episode by episode.
 
-[![Version](https://img.shields.io/badge/version-0.2.0-efb46f)](https://github.com/WaltzForLovers/Gloaming/tree/v0.2.0)
+[![Version](https://img.shields.io/badge/version-0.3.0-efb46f)](https://github.com/WaltzForLovers/Gloaming/tree/v0.3.0)
 [![test](https://github.com/WaltzForLovers/Gloaming/actions/workflows/test.yml/badge.svg)](https://github.com/WaltzForLovers/Gloaming/actions/workflows/test.yml)
 ![Go](https://img.shields.io/badge/Go-1.25-00ADD8?logo=go&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
@@ -15,7 +15,9 @@ and plan any free hour episode by episode.
 ![Kafka](https://img.shields.io/badge/Kafka-3.8-231F20?logo=apachekafka&logoColor=white)
 ![Vanilla JS](https://img.shields.io/badge/frontend-vanilla%20JS-F7DF1E?logo=javascript&logoColor=black)
 
-<img src="docs/screenshots/queue.jpg" alt="The queue with a plan for today" width="760">
+<img src="docs/screenshots/queue.jpg" alt="The queue with a plan for today in version 0.2.0" width="760">
+
+<sub>Archive preview from 0.2.0. The interface in 0.3.0 includes the updated schedule and language controls.</sub>
 
 </div>
 
@@ -86,8 +88,8 @@ order, and at what time each one starts.
 
 ### Recommendations
 
-- **For you.** Picks ranked by the genres they share with your queue, each with a reason such as
-  *Like "Tokyo Ghoul"*. Page through 48 picks.
+- **For you.** Search shows picks ranked by the genres they share with your queue, each with a reason
+  such as *Like "Tokyo Ghoul"*. **Show more** expands the grid without replacing earlier picks.
 - **Browse by genre.** Drama, Comedy, Action, Crime, Anime and more, each pulling the most popular
   films from Wikidata, anime from AniList, and series from the catalog, interleaved.
 - **Random starters.** The search page suggests four fresh titles on every visit.
@@ -105,6 +107,9 @@ Seasons marked all at once count as *caught up*, so a single click never inflate
 
 ### Settings and account
 
+- **Appearance and language.** Choose a dark or light theme and switch the interface between English,
+  Russian, French, German, Italian, Spanish, Polish, Korean, and Japanese. The choice stays on this device
+  and is also available before sign-in. Catalog titles and descriptions retain their original source language.
 - **Sign up in seconds.** Just a login and a password, entered twice. An email address is optional and
   can be added later in Settings for letters and password resets.
 - **Account.** A display name separate from the login you sign in with.
@@ -127,14 +132,15 @@ Seasons marked all at once count as *caught up*, so a single click never inflate
 
 | Version | Highlights | Gallery |
 | --- | --- | --- |
-| [0.2.0](https://github.com/WaltzForLovers/Gloaming/tree/v0.2.0) | Weekly schedule with days off and a one-day exception, matching finish dates, a redesigned Today screen, and a new identity and recommendation shelf. | [Current screenshots](#screenshots) |
+| [0.3.0](https://github.com/WaltzForLovers/Gloaming/tree/v0.3.0) | Compact calendar and schedule editor, recommendations in Search with type filters and Show more, light theme, and nine interface languages. | — |
+| [0.2.0](https://github.com/WaltzForLovers/Gloaming/tree/v0.2.0) | Weekly schedule with days off and a one-day exception, matching finish dates, a redesigned Today screen, and a new identity and recommendation shelf. | [0.2.0 screenshots](#screenshots) |
 | [0.1.0](https://github.com/WaltzForLovers/Gloaming/tree/v0.1.0) | Historical baseline with a single daily budget, the original queue, and watch statistics. | [Original screenshots](https://github.com/WaltzForLovers/Gloaming/tree/v0.1.0#screenshots) |
 
 See the [changelog](CHANGELOG.md) for version history. Run `go run ./cmd/queue --version` to print the version of the local build.
 
 ## Screenshots
 
-Gloaming 0.2.0 running on a separate demo account.
+Archived screenshots of Gloaming 0.2.0 running on a separate demo account.
 
 <table>
   <tr>

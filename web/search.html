@@ -5,6 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Gloaming — Search</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <script>
+    try {
+      document.documentElement.dataset.theme = localStorage.getItem('gloaming.theme') === 'light' ? 'light' : 'dark';
+      document.documentElement.lang = ['en','ru','fr','de','it','es','pl','ko','ja'].includes(localStorage.getItem('gloaming.locale')) ? localStorage.getItem('gloaming.locale') : 'en';
+    } catch { document.documentElement.dataset.theme = 'dark'; }
+  </script>
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body data-page="search">
@@ -40,12 +46,12 @@
     </section>
     <div class="alert" role="alert"><div><p></p></div></div>
     <p class="hint" hidden></p>
-    <section class="discover" hidden>
-      <div class="pick-head">
-        <h2 class="section-title">For you</h2>
-        <button class="text-btn pick-more" type="button" hidden>More</button>
-      </div>
+    <section class="discover queue-recommendations" aria-labelledby="recommendations-title" hidden>
+      <h2 class="section-title" id="recommendations-title">Recommendations</h2>
+      <div class="pick-types"></div>
       <div class="pick-list"></div>
+      <p class="pick-empty" role="status" hidden></p>
+      <button class="ghost pick-more" type="button" hidden>Show more</button>
     </section>
     <div class="filters" hidden></div>
     <div class="hits"></div>
@@ -61,6 +67,7 @@
     </form>
   </main>
   <footer class="foot">© 2026 Gloaming</footer>
+  <script src="js/preferences.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
