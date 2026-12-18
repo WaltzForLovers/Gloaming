@@ -1,19 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 
-test('language and theme can be chosen before sign in', async ({ page }) => {
+test('account forms keep appearance controls in Settings', async ({ page }) => {
   await page.goto('/login.html');
-  await page.getByLabel('Language').selectOption('ru');
-  await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
-  await expect(page.getByRole('heading', { name: 'Войти' })).toBeVisible();
-  await page.getByLabel('Тема').selectOption('light');
+  await expect(page.locator('.auth-card select')).toHaveCount(0);
   await page.locator('.switch a[href="register.html"]').click();
+  await expect(page.locator('.auth-card select')).toHaveCount(0);
+  await page.evaluate(() => {
+    localStorage.setItem('gloaming.locale', 'ru');
+    localStorage.setItem('gloaming.theme', 'light');
+  });
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await expect(page.getByRole('heading', { name: 'Создать аккаунт' })).toBeVisible();
-  await page.getByLabel('Язык').selectOption('ko');
-  await expect(page.getByRole('heading', { name: '계정 만들기' })).toBeVisible();
-  await page.getByLabel('언어').selectOption('ja');
-  await expect(page.getByRole('heading', { name: 'アカウントを作成' })).toBeVisible();
 });
 
 test('theme and all interface languages persist across pages', async ({ page }) => {
@@ -58,9 +58,9 @@ test('theme and all interface languages persist across pages', async ({ page }) 
 });
 
 for (const language of [
-  { code: 'ru', login: 'Логин', password: 'Пароль', signIn: 'Войти', search: 'Поиск названий', seasons: 'Сезоны', add: 'Добавить в очередь', queued: 'В очереди', title: 'название', edit: 'Изменить расписание', minutes: 'Минуты', save: 'Сохранить расписание', saved: 'Расписание сохранено.', week: 'На этой неделе' },
-  { code: 'ko', login: '로그인 ID', password: '비밀번호', signIn: '로그인', search: '제목 검색', seasons: '시즌', add: '대기 목록에 추가', queued: '대기 목록에 있음', title: '작품', edit: '일정 편집', minutes: '분', save: '일정 저장', saved: '일정이 저장되었습니다.', week: '이번 주' },
-  { code: 'ja', login: 'ログインID', password: 'パスワード', signIn: 'ログイン', search: '作品を検索', seasons: 'シーズン', add: 'リストに追加', queued: 'リストに追加済み', title: '作品', edit: '予定を編集', minutes: '分', save: '予定を保存', saved: '予定を保存しました。', week: '今週' },
+  { code: 'ru', login: 'Логин', password: 'Пароль', signIn: 'Войти', search: 'Поиск названий', seasons: 'Сезоны', add: 'Добавить в очередь', queued: 'В очереди', title: 'название', edit: 'Изменить несколько дней', minutes: 'Минуты', save: 'Сохранить расписание', saved: 'Расписание сохранено.', week: 'На этой неделе' },
+  { code: 'ko', login: '로그인 ID', password: '비밀번호', signIn: '로그인', search: '제목 검색', seasons: '시즌', add: '대기 목록에 추가', queued: '대기 목록에 있음', title: '작품', edit: '여러 날짜 수정', minutes: '분', save: '일정 저장', saved: '일정이 저장되었습니다.', week: '이번 주' },
+  { code: 'ja', login: 'ログインID', password: 'パスワード', signIn: 'ログイン', search: '作品を検索', seasons: 'シーズン', add: 'リストに追加', queued: 'リストに追加済み', title: '作品', edit: '複数の日を編集', minutes: '分', save: '予定を保存', saved: '予定を保存しました。', week: '今週' },
 ]) test(`${language.code} search, queue, schedule and profile stay usable`, async ({ page }) => {
   const username = 'viewer_' + randomUUID().slice(0, 8);
   const password = 'LocalBrowserTest42';

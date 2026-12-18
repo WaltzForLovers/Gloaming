@@ -12,6 +12,8 @@ test('search, queue, plan, watch and undo update the profile', async ({ page }) 
   await page.getByLabel('Password').fill(credentials.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/queue\.html$/);
+  await expect(page.getByRole('heading', { name: 'Start with something you want to watch' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Find a film or a series' })).toBeVisible();
 
   await page.getByRole('link', { name: 'Search', exact: true }).click();
   await page.getByRole('textbox', { name: 'Search titles' }).fill('Evening Signal');
@@ -24,12 +26,12 @@ test('search, queue, plan, watch and undo update the profile', async ({ page }) 
 
   await page.getByRole('link', { name: 'Queue', exact: true }).click();
   await expect(page.getByText('3 of 3 episodes left')).toBeVisible();
-  await page.getByText('Edit schedule', { exact: true }).click();
+  await page.getByText('Edit multiple days', { exact: true }).click();
   const editor = page.locator('.schedule-editor');
+  await editor.getByRole('button', { name: 'Monday', exact: true }).click();
   await editor.getByLabel('Minutes', { exact: true }).fill('40');
   await editor.getByRole('button', { name: 'Save schedule' }).click();
   await expect(page.getByText('Schedule saved.')).toBeVisible();
-  await editor.getByRole('button', { name: 'Monday', exact: true }).click();
   await editor.getByRole('button', { name: 'Saturday', exact: true }).click();
   await editor.getByLabel('Hours', { exact: true }).fill('1');
   await editor.getByLabel('Minutes', { exact: true }).fill('20');
@@ -44,6 +46,8 @@ test('search, queue, plan, watch and undo update the profile', async ({ page }) 
   await expect(page.getByRole('list', { name: 'Selected day' })).toContainText('40 min');
   await calendar.getByRole('button', { name: /Tuesday, .*day off/ }).click();
   await expect(page.getByRole('list', { name: 'Selected day' })).toContainText('Day off');
+  await page.getByRole('button', { name: 'Edit selected day' }).click();
+  await expect(editor.getByRole('button', { name: 'Tuesday', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.planning-main .week')).toHaveCount(0);
 
   const free = page.locator('form.time');

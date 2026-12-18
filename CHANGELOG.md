@@ -1,6 +1,15 @@
 # Changelog
 
-Versions are tagged as `vMAJOR.MINOR.PATCH`. During the 0.x series, minor versions introduce features and patch versions cover fixes. Version 0.1.0 is a historical baseline tagged retrospectively.
+Versions use `vMAJOR.MINOR.PATCH`. Small improvements and fixes increment the patch number (for example, 0.3.1 then 0.3.2); larger feature sets increment the minor number. Version 0.1.0 is a historical baseline tagged retrospectively.
+
+## [0.3.1] — 2026-12-19
+
+### Changed
+
+- The queue and its next action now appear before planning controls and weekly statistics.
+- A new account starts with a single clear action to find and add a title.
+- The weekly calendar can open the editor for the selected day directly; the editor initially selects today's weekday.
+- Theme and language choices are available in Settings after sign-in, rather than on account forms.
 
 ## [0.3.0] — 2026-12-17
 
@@ -42,6 +51,7 @@ Versions are tagged as `vMAJOR.MINOR.PATCH`. During the 0.x series, minor versio
 - Profile and account settings, including watch statistics, data export, and session management.
 - Desktop and mobile smoke tests covering the search-to-watch flow.
 
+[0.3.1]: https://github.com/WaltzForLovers/Gloaming/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/WaltzForLovers/Gloaming/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/WaltzForLovers/Gloaming/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/WaltzForLovers/Gloaming/tree/v0.1.0

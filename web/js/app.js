@@ -2075,7 +2075,7 @@ function bindQueue() {
   const zone = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || "");
   const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
   const scheduleFields = rhythmForm.querySelector(".schedule-fields");
-  let selectedDays = new Set([0]);
+  let selectedDays = new Set([(new Date().getDay() + 6) % 7]);
   const scheduleButtons = days.map((day, index) => {
     const button = document.createElement("button");
     button.type = "button";
@@ -2083,8 +2083,7 @@ function bindQueue() {
     button.setAttribute("aria-label", day);
     button.textContent = day.slice(0, 3);
     button.addEventListener("click", () => {
-      if (selectedDays.has(index)) selectedDays.delete(index);
-      else selectedDays.add(index);
+      selectedDays = new Set([index]);
       paintScheduleEditor();
     });
     scheduleFields.append(button);
@@ -2711,6 +2710,16 @@ function bindQueue() {
     showDay(active);
     if (focusDate) calendar.querySelector('[data-date="' + focusDate + '"]')?.focus({ preventScroll: true });
   }
+
+  document.querySelector(".edit-selected-day").addEventListener("click", () => {
+    if (!selectedWeekDate) return;
+    selectedDays = new Set([(parseDay(selectedWeekDate).getDay() + 6) % 7]);
+    paintScheduleEditor();
+    const editor = document.querySelector(".schedule-editor");
+    editor.open = true;
+    editor.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "nearest" });
+    rhythmForm.elements.budgetHours.focus({ preventScroll: true });
+  });
 
   plan.querySelector(".plan-done").addEventListener("click", async () => {
     const { all } = tonightPicks();

@@ -272,8 +272,6 @@ a:hover { text-decoration: underline; }
 .preference-field label { color: var(--muted); font-size: 13px; font-weight: 600; }
 .preference-field select { min-height: 46px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--text); font: inherit; }
 .preference-field select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.guest-preferences { display: flex; gap: 8px; margin-top: 20px; }
-.guest-preferences select { min-width: 0; flex: 1 1 50%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--field); color: var(--text); font: inherit; font-size: 13px; }
 
 .stat-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
 .stat-tile {
@@ -1895,3 +1893,50 @@ html { scrollbar-gutter: stable; }
 :root[data-theme="light"] .sk { background: linear-gradient(90deg, #eee9e1, #faf7f1, #eee9e1); }
 :root[data-theme="light"] .episode-checkbox { border-color: #8b857d; }
 :root:lang(ko) body, :root:lang(ja) body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+
+/* The queue leads; planning follows once there is something to watch. */
+.queue-intro {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 34px 0 16px;
+}
+.queue-intro .eyebrow { margin-bottom: 4px; }
+.queue-intro h1 { margin: 0; font-size: clamp(29px, 4vw, 40px); line-height: 1.08; letter-spacing: -0.035em; }
+.queue-add { flex: 0 0 auto; text-decoration: none; }
+.queue-page .queue-body > .hero {
+  margin: 20px 0 0;
+  padding: 18px 22px;
+  box-shadow: none;
+}
+.queue-page .hero-total { font-size: clamp(25px, 3vw, 32px); }
+.queue-page .total-unit { font-size: 15px; }
+.queue-page .hero-dates { gap: 8px; }
+.queue-page .date-tile { width: 136px; padding: 10px 12px; }
+.queue-page .date-big { font-size: 23px; }
+.planning-workspace { margin-top: 20px; }
+.today-heading h2 {
+  margin: 0;
+  font-size: clamp(25px, 3vw, 34px);
+  letter-spacing: -0.04em;
+  line-height: 1.14;
+}
+.schedule-card .edit-selected-day { width: 100%; margin: 4px 0 14px; }
+.schedule-intro { margin: 7px 0 0; color: var(--muted); font-size: 13px; }
+.page.is-empty { min-height: calc(100vh - 155px); }
+.page.is-empty .queue-body { display: none; }
+.page.is-empty .empty-gate { width: min(660px, 100%); }
+.page.is-empty .empty-card {
+  width: 100%;
+  padding: clamp(30px, 6vw, 58px);
+  text-align: left;
+}
+.empty-card h1 { margin: 0 0 14px; font-size: clamp(29px, 5vw, 46px); line-height: 1.08; letter-spacing: -0.04em; }
+.empty-card .lede { max-width: 46ch; line-height: 1.55; }
+.empty-card .primary { margin-top: 8px; }
+@media (max-width: 640px) {
+  .queue-intro { align-items: stretch; flex-direction: column; }
+  .queue-intro { margin-top: 22px; }
+  .queue-page .hero-dates { flex-wrap: wrap; }
+}

@@ -21,8 +21,10 @@ Use this time in today’s forecast|Учесть это время в прогн
 Restore today’s schedule|Вернуть обычное расписание на сегодня|Rétablir l'horaire d'aujourd'hui|Heutigen Zeitplan wiederherstellen|Ripristina il programma di oggi|Restaurar el horario de hoy|Przywróć dzisiejszy harmonogram|오늘 일정을 원래대로|今日の予定を元に戻す
 Mark as watched|Отметить просмотренным|Marquer comme vu|Als gesehen markieren|Segna come visto|Marcar como visto|Oznacz jako obejrzane|시청 완료로 표시|視聴済みにする
 Weekly schedule|Расписание на неделю|Planning hebdomadaire|Wochenplan|Programma settimanale|Horario semanal|Plan tygodniowy|주간 일정|週間スケジュール
+Your usual viewing time, day by day.|Сколько вы обычно смотрите в каждый день недели.|Votre temps de visionnage habituel pour chaque jour.|Deine übliche Sehzeit für jeden Wochentag.|Il tuo tempo di visione abituale per ogni giorno.|Tu tiempo de visionado habitual para cada día.|Twój zwykły czas oglądania w poszczególne dni.|요일별 평소 시청 시간입니다.|曜日ごとの普段の視聴時間です。
 Next seven days|Следующие семь дней|Les sept prochains jours|Die nächsten sieben Tage|I prossimi sette giorni|Los próximos siete días|Najbliższe siedem dni|앞으로 7일|今後7日間
 Selected day|Выбранный день|Jour sélectionné|Ausgewählter Tag|Giorno selezionato|Día seleccionado|Wybrany dzień|선택한 날짜|選択した日
+Edit multiple days|Изменить несколько дней|Modifier plusieurs jours|Mehrere Tage bearbeiten|Modifica più giorni|Editar varios días|Edytuj kilka dni|여러 날짜 수정|複数の日を編集
 Edit schedule|Изменить расписание|Modifier le planning|Zeitplan bearbeiten|Modifica programma|Editar horario|Edytuj harmonogram|일정 편집|予定を編集
 Select days|Выбрать дни|Choisir les jours|Tage auswählen|Seleziona i giorni|Seleccionar días|Wybierz dni|날짜 선택|曜日を選択
 Every day|Каждый день|Tous les jours|Jeden Tag|Ogni giorno|Todos los días|Codziennie|매일|毎日
@@ -33,8 +35,12 @@ Viewing time|Время просмотра|Durée de visionnage|Sehzeit|Tempo di
 Set hours, minutes, or both. Leave both at zero for a day off.|Укажите часы, минуты или оба значения. Для дня без просмотра оставьте нули.|Indiquez les heures, les minutes ou les deux. Laissez zéro pour un jour sans visionnage.|Stunden, Minuten oder beides angeben. Für einen freien Tag beides auf null lassen.|Imposta ore, minuti o entrambi. Lascia zero per un giorno di pausa.|Indica horas, minutos o ambos. Deja ambos en cero para un día de descanso.|Podaj godziny, minuty lub obie wartości. Zera oznaczają dzień bez oglądania.|시간과 분 중 하나 또는 둘 다 입력하세요. 쉬는 날에는 모두 0으로 두세요.|時間と分のいずれか、または両方を入力してください。視聴しない日は両方とも0にします。
 Save schedule|Сохранить расписание|Enregistrer le planning|Zeitplan speichern|Salva programma|Guardar horario|Zapisz harmonogram|일정 저장|予定を保存
 Your queue|Ваша очередь|Votre liste|Deine Liste|La tua lista|Tu lista|Twoja kolejka|내 대기 목록|マイリスト
+Time remaining|Осталось времени|Temps restant|Verbleibende Zeit|Tempo rimanente|Tiempo restante|Pozostały czas|남은 시간|残り時間
 Up next|Дальше|À suivre|Als Nächstes|A seguire|A continuación|Następne|다음 순서|次に観るもの
+Edit selected day|Изменить выбранный день|Modifier le jour choisi|Ausgewählten Tag bearbeiten|Modifica il giorno selezionato|Editar el día seleccionado|Edytuj wybrany dzień|선택한 날짜 수정|選択した日を編集
 The queue is empty.|Очередь пуста.|Votre liste est vide.|Deine Liste ist leer.|La lista è vuota.|La lista está vacía.|Kolejka jest pusta.|대기 목록이 비어 있습니다.|リストは空です。
+Start with something you want to watch|Начните с того, что хотите посмотреть|Commencez par un titre que vous voulez voir|Beginne mit einem Titel den du sehen möchtest|Inizia con qualcosa che vuoi guardare|Empieza con algo que quieras ver|Zacznij od czegoś co chcesz obejrzeć|보고 싶은 작품부터 시작하세요|観たい作品から始めましょう
+Find a film or series, add it to your queue, then plan when to watch.|Найдите фильм или сериал, добавьте его в очередь и запланируйте просмотр.|Trouvez un film ou une série ajoutez-le à votre liste puis planifiez le visionnage.|Suche einen Film oder eine Serie füge sie deiner Liste hinzu und plane die Zeit.|Trova un film o una serie aggiungilo alla lista e pianifica quando guardarlo.|Busca una película o serie añádela a tu lista y planifica cuándo verla.|Znajdź film lub serial dodaj go do kolejki i zaplanuj seans.|영화나 시리즈를 찾아 목록에 추가하고 시청 시간을 계획하세요.|映画やシリーズを探してリストに追加し、視聴する時間を計画しましょう。
 Find a film or a series|Найти фильм или сериал|Trouver un film ou une série|Film oder Serie suchen|Trova un film o una serie|Buscar una película o serie|Znajdź film lub serial|영화나 시리즈 찾기|映画やシリーズを探す
 Undo|Отменить|Annuler|Rückgängig|Annulla|Deshacer|Cofnij|실행 취소|元に戻す
 What's next?|Что дальше?|Et maintenant ?|Was kommt als Nächstes?|Cosa guardare?|¿Qué sigue?|Co dalej?|다음에는 무엇을 볼까요?|次は何を観ますか？
@@ -389,38 +395,9 @@ Watched · click to unmark|Просмотрено · нажмите, чтобы 
     try { localStorage.setItem('gloaming.locale', code); } catch { /* private mode */ }
     location.reload();
   }
-  function mountGuestPreferences() {
-    if (!['login', 'register', 'forgot', 'reset'].includes(document.body.dataset.page)) return;
-    const card = document.querySelector('.auth-card');
-    if (!card) return;
-    const controls = document.createElement('div');
-    controls.className = 'guest-preferences';
-    const theme = document.createElement('select');
-    theme.setAttribute('aria-label', t('Theme'));
-    for (const value of ['dark', 'light']) {
-      const option = document.createElement('option');
-      option.value = value;
-      option.textContent = t(value === 'dark' ? 'Dark' : 'Light');
-      theme.append(option);
-    }
-    theme.value = document.documentElement.dataset.theme;
-    theme.addEventListener('change', () => setTheme(theme.value));
-    const language = document.createElement('select');
-    language.setAttribute('aria-label', t('Language'));
-    for (const [value, label] of Object.entries(languages)) {
-      const option = document.createElement('option');
-      option.value = value;
-      option.textContent = label;
-      language.append(option);
-    }
-    language.value = locale;
-    language.addEventListener('change', () => setLocale(language.value));
-    controls.append(theme, language);
-    card.append(controls);
-  }
   window.gloamingPreferences = { languages, t, localize, setTheme, setLocale, get locale() { return locale; } };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { mountGuestPreferences(); localize(); }, { once: true });
-  else { mountGuestPreferences(); localize(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => localize(), { once: true });
+  else localize();
   const observer = new MutationObserver((mutations) => {
     for (const change of mutations) {
       for (const node of change.addedNodes) {

@@ -30,10 +30,15 @@
   </header>
   <main class="page queue-page">
     <div class="queue-body">
+      <div class="queue-intro">
+        <div><p class="eyebrow">Your queue</p><h1>Up next</h1></div>
+        <a class="ghost queue-add" href="search.html">Find a film or a series</a>
+      </div>
+      <ol class="queue" aria-label="Up next"></ol>
       <div class="planning-workspace">
-        <div class="planning-main">
+        <div class="planning-main" id="today-plan">
           <header class="today-heading">
-            <h1>What will you watch today?</h1>
+            <h2>What will you watch today?</h2>
             <p class="today-budget"></p>
           </header>
           <div class="tune">
@@ -90,11 +95,13 @@
             <h2 id="schedule-heading">Weekly schedule</h2>
             <span class="calendar-range"></span>
           </div>
+          <p class="schedule-intro">Your usual viewing time, day by day.</p>
           <ol class="schedule-summary" aria-label="Next seven days"></ol>
           <ol class="week" aria-label="Selected day"></ol>
           <p class="week-note" role="status"></p>
+          <button type="button" class="ghost edit-selected-day">Edit selected day</button>
           <details class="schedule-editor">
-            <summary>Edit schedule</summary>
+            <summary>Edit multiple days</summary>
             <form class="rhythm">
               <div class="schedule-templates" aria-label="Select days">
                 <button class="text-btn" type="button" data-days="all">Every day</button>
@@ -115,7 +122,7 @@
       </div>
       <section class="hero">
         <div class="hero-main">
-          <h2 class="eyebrow">Your queue</h2>
+          <h2 class="eyebrow">Time remaining</h2>
           <p class="hero-total"></p>
           <p class="summary"></p>
         </div>
@@ -123,12 +130,12 @@
       </section>
       <p class="rhythm-line"></p>
       <p class="letter" hidden></p>
-      <h2 class="section-title">Up next</h2>
-      <ol class="queue"></ol>
     </div>
     <section class="empty-gate">
       <div class="empty-card">
-        <p class="lede">The queue is empty.</p>
+        <p class="eyebrow">Your queue</p>
+        <h1>Start with something you want to watch</h1>
+        <p class="lede">Find a film or series, add it to your queue, then plan when to watch.</p>
         <a class="primary" href="search.html">Find a film or a series</a>
       </div>
     </section>
